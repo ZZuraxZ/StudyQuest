@@ -1,21 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { Progress } from "@/components/progress";
-import { demoCourses, getCourseProgress } from "@/lib/demo-courses";
+import { getCourseProgress } from "@/lib/demo-courses";
+import { requireCourse } from "@/lib/catalog";
 
 type CoursePageProps = { params: Promise<{ courseId: string }> };
-
-export function generateStaticParams() {
-  return demoCourses.map((course) => ({ courseId: course.id }));
-}
 
 export async function generateMetadata({
   params,
 }: CoursePageProps): Promise<Metadata> {
   const { courseId } = await params;
-  const course = demoCourses.find((item) => item.id === courseId);
+  const course = await requireCourse(courseId);
   return {
     title: course
       ? `${course.title} — StudyQuest`
@@ -25,8 +21,7 @@ export async function generateMetadata({
 
 export default async function CoursePage({ params }: CoursePageProps) {
   const { courseId } = await params;
-  const course = demoCourses.find((item) => item.id === courseId);
-  if (!course) notFound();
+  const course = await requireCourse(courseId);
   const progress = getCourseProgress(course);
 
   return (

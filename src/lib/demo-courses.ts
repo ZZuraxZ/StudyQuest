@@ -129,5 +129,6 @@ export const demoCourses: Course[] = [
 ];
 
 export function getCourseProgress(course: Course) {
+  if (course.topics.length === 0) return 0;
   return Math.round((course.completedTopics / course.topics.length) * 100);
 }

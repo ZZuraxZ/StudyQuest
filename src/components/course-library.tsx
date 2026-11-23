@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { demoCourses, getCourseProgress } from "@/lib/demo-courses";
+import { type Course, getCourseProgress } from "@/lib/demo-courses";
 import { Progress } from "@/components/progress";
 
 const filters = [
@@ -11,16 +11,16 @@ const filters = [
   { id: "completed", label: "Завершённые" },
 ] as const;
 
-export function CourseLibrary() {
+export function CourseLibrary({ courses: catalog }: { courses: Course[] }) {
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
-  const courses = demoCourses.filter((course) => {
+  const courses = catalog.filter((course) => {
     if (filter === "active")
       return (
         course.completedTopics > 0 &&
         course.completedTopics < course.topics.length
       );
     if (filter === "completed")
-      return course.completedTopics === course.topics.length;
+      return course.topics.length > 0 && course.completedTopics === course.topics.length;
     return true;
   });
 
@@ -28,7 +28,7 @@ export function CourseLibrary() {
     <section className="library" aria-labelledby="library-heading">
       <div className="section-heading">
         <h2 id="library-heading">Мои предметы</h2>
-        <span className="muted">{demoCourses.length} предмета</span>
+        <span className="muted">Всего — {catalog.length}</span>
       </div>
       <div className="filters" role="group" aria-label="Фильтр предметов">
         {filters.map((item) => (
@@ -46,6 +46,13 @@ export function CourseLibrary() {
         Показано предметов — {courses.length}
       </p>
       <div className="course-grid">
+        {courses.length === 0 && (
+          <p className="catalog-empty">
+            {catalog.length === 0
+              ? "Каталог готовится. Здесь появятся предметы и конспекты владельца проекта."
+              : "Предметов с таким прогрессом пока нет."}
+          </p>
+        )}
         {courses.map((course) => {
           const progress = getCourseProgress(course);
           return (
