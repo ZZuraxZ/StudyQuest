@@ -37,9 +37,9 @@ export default function HomePage() {
             </p>
             <Link
               className="button button-lime"
-              href="/courses/programming#recursion"
+              href="/courses/programming/lessons/recursion"
             >
-              К следующей теме
+              Продолжить урок
             </Link>
           </div>
           <div className="recursion-art" aria-hidden="true">

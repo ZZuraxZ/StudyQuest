@@ -100,10 +100,20 @@ export default async function CoursePage({ params }: CoursePageProps) {
                     </summary>
                     <div className="topic-body">
                       <p>{topic.description}</p>
-                      <p className="topic-preview-note">
-                        Сейчас доступен обзор темы. Интерактивные задания
-                        появятся на следующем этапе разработки.
-                      </p>
+                      {course.id === "programming" &&
+                      topic.id === "recursion" ? (
+                        <Link
+                          className="button button-lime topic-start"
+                          href="/courses/programming/lessons/recursion"
+                        >
+                          Начать урок · 4 вопроса
+                        </Link>
+                      ) : (
+                        <p className="topic-preview-note">
+                          Задания для этой темы готовятся. Попробуй
+                          демонстрационный урок «Рекурсия» в программировании.
+                        </p>
+                      )}
                     </div>
                   </details>
                 </li>
