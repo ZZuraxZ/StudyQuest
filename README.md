@@ -8,7 +8,20 @@ StudyQuest помогает студенту подготовиться к эк�
 
 ## Локальный запуск
 
-Требуются Node.js 24 LTS и pnpm 11.25.0. Установите их из официальных источников, если команды отсутствуют в терминале.
+Требуются Node.js 24 LTS и pnpm 11.25.0. В Windows при отсутствии этих команд установите Node.js, затем pnpm
+
+```powershell
+winget install --id OpenJS.NodeJS.24 --exact --source winget
+```
+
+После установки полностью перезапустите VS Code, откройте новый терминал и выполните
+
+```powershell
+npm.cmd install --global pnpm@11.25.0
+pnpm.cmd --version
+```
+
+Если PowerShell блокирует сценарий pnpm.ps1, используйте pnpm.cmd вместо pnpm в командах ниже.
 
 В папке проекта выполните
 
