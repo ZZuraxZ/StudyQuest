@@ -8,6 +8,7 @@
     "node": ">=24 <25"
   },
   "scripts": {
+    "catalog:check": "node scripts/catalog-plan.ts",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",

@@ -71,6 +71,7 @@ pnpm build
 
 ## Документация
 
+- [Стартовые PDF и подготовка импорта](docs/catalog-import.md)
 - [Supabase, вход и роли](docs/supabase.md)
 - [Архитектура и путь данных](docs/architecture.md)
 - [Дизайн-система](docs/design-system.md)
