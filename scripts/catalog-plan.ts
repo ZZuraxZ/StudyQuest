@@ -7,7 +7,7 @@ import { parseQuestion, type Question } from "../src/lib/learning/questions.ts";
 
 export const MAX_PDF_BYTES = 50 * 1024 * 1024;
 type Topic = { id: string; title: string; pageStart: number; pageEnd: number; minutes: number; questions: Question[] };
-type Course = { id: string; title: string; description: string; file: string; pages: number; topics: Topic[] };
+export type Course = { id: string; title: string; description: string; file: string; pages: number; topics: Topic[] };
 type DocumentPlan = { course: Course; bytes: number; sha256: string; storagePath: string; documentId: string };
 const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;

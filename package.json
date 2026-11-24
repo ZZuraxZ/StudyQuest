@@ -9,6 +9,7 @@
   },
   "scripts": {
     "catalog:check": "node scripts/catalog-plan.ts",
+    "catalog:review": "node scripts/catalog-review.ts",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
