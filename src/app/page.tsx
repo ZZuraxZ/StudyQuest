@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { CourseLibrary } from "@/components/course-library";
-import { getCourses } from "@/lib/catalog";
+import { getCourses, getMyProgress } from "@/lib/catalog";
 import { getAppMode } from "@/lib/supabase/config";
 
 export default async function HomePage() {
-  const courses = await getCourses();
+  const [courses, progress] = await Promise.all([
+    getCourses(),
+    getMyProgress(),
+  ]);
   const demo = getAppMode() === "demo";
   const completedTopics = courses.reduce(
     (sum, course) => sum + course.completedTopics,
@@ -20,6 +23,18 @@ export default async function HomePage() {
       course.topics.length > 0 &&
       course.completedTopics === course.topics.length,
   ).length;
+  const totalXp = progress.reduce((sum, item) => sum + item.xp_awarded, 0);
+  const course =
+    courses.find((item) =>
+      item.topics.some(
+        (topic) =>
+          topic.hasLesson && !item.completedTopicIds?.includes(topic.id),
+      ),
+    ) ?? courses.find((item) => item.topics.some((topic) => topic.hasLesson));
+  const topic =
+    course?.topics.find(
+      (item) => item.hasLesson && !course.completedTopicIds?.includes(item.id),
+    ) ?? course?.topics.find((item) => item.hasLesson);
 
   return (
     <AppShell>
@@ -30,34 +45,42 @@ export default async function HomePage() {
           Одна тема за другой — и сложное становится понятным.
         </p>
       </div>
-      {demo && (
-        <div className="overview-grid">
-          <section className="continue-card" aria-labelledby="continue-heading">
-            <div className="continue-copy">
-              <span className="dark-label">ПРОДОЛЖИТЬ ПОДГОТОВКУ</span>
-              <p className="continue-subject">Программирование · тема 3 из 5</p>
-              <h2 id="continue-heading">Рекурсия</h2>
-              <p>
-                Разберём, как функция вызывает сама себя и когда ей пора
-                остановиться.
-              </p>
-              <Link
-                className="button button-lime"
-                href="/courses/programming/lessons/recursion"
-              >
-                Продолжить урок
-              </Link>
-            </div>
-            <div className="recursion-art" aria-hidden="true">
-              <div>
+      {totalTopics > 0 && (
+        <div className={`overview-grid ${topic ? "" : "stats-only"}`}>
+          {topic && course && (
+            <section
+              className="continue-card"
+              aria-labelledby="continue-heading"
+            >
+              <div className="continue-copy">
+                <span className="dark-label">ПРОДОЛЖИТЬ ПОДГОТОВКУ</span>
+                <p className="continue-subject">
+                  {course.title} · тема {course.topics.indexOf(topic) + 1} из{" "}
+                  {course.topics.length}
+                </p>
+                <h2 id="continue-heading">{topic.title}</h2>
+                <p>{topic.description}</p>
+                <Link
+                  className="button button-lime"
+                  prefetch={false}
+                  href={`/courses/${course.id}/lessons/${topic.id}`}
+                >
+                  Продолжить урок
+                </Link>
+              </div>
+              <div className="recursion-art" aria-hidden="true">
                 <div>
                   <div>
-                    <span>f(x)</span>
+                    <div>
+                      <span>
+                        {topic.id === "recursion" ? "f(x)" : course.symbol}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
           <section
             className="overview-stats"
             aria-labelledby="progress-heading"
@@ -70,7 +93,7 @@ export default async function HomePage() {
                 {completedTopics}
                 <span> / {totalTopics}</span>
               </strong>
-              <p>тем завершено</p>
+              <p>Тем завершено</p>
             </div>
             <div className="stat-divider" />
             <div className="stat-line">
@@ -78,9 +101,25 @@ export default async function HomePage() {
                 {completedCourses}
                 <span> / {courses.length}</span>
               </strong>
-              <p>предмет пройден целиком</p>
+              <p>Предметов завершено</p>
             </div>
-            <span className="stats-caption">Демонстрационные результаты</span>
+            {!demo && (
+              <>
+                <div className="stat-divider" />
+                <div className="stat-line">
+                  <strong>
+                    {totalXp}
+                    <span> XP</span>
+                  </strong>
+                  <p>Всего опыта</p>
+                </div>
+              </>
+            )}
+            <span className="stats-caption">
+              {demo
+                ? "Демонстрационные результаты"
+                : "Прогресс сохранён в аккаунте"}
+            </span>
           </section>
         </div>
       )}

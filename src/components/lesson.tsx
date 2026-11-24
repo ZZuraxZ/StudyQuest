@@ -2,18 +2,23 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { checkAnswer } from "@/app/courses/programming/lessons/recursion/actions";
-import type { LessonFeedback, LessonQuestion } from "@/lib/learning/lesson";
+import {
+  checkDemo,
+  saveAnswer,
+  advanceAttempt,
+  restartAttempt,
+} from "@/app/lesson-actions";
+import type { LessonFeedback } from "@/lib/learning/lesson";
 import { Progress } from "@/components/progress";
 import { summarizeLesson } from "@/lib/learning/lesson-summary";
-
-type CheckedFeedback = Exclude<LessonFeedback, { status: "invalid" }>;
-type Entry = {
-  question: LessonQuestion;
-  answerText: string;
-  feedback: CheckedFeedback;
-};
-type Answer = string | string[] | boolean | undefined;
+import {
+  advanceDemo,
+  isAnswer,
+  recordDemoAnswer,
+  restartDemo,
+  type Answer,
+  type LessonState,
+} from "@/lib/learning/lesson-state";
 
 const instructions = {
   single_choice: "Выбери один ответ",
@@ -22,19 +27,30 @@ const instructions = {
   fill_blank: "Заполни пропуск",
 };
 
-export function Lesson({ questions }: { questions: LessonQuestion[] }) {
-  const [round, setRound] = useState(questions);
-  const [index, setIndex] = useState(0);
-  const [answer, setAnswer] = useState<Answer>();
-  const [feedback, setFeedback] = useState<CheckedFeedback | null>(null);
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [finished, setFinished] = useState(false);
-  const [isReview, setIsReview] = useState(false);
+export function Lesson({
+  initialState,
+  title,
+}: {
+  initialState: LessonState;
+  title: string;
+}) {
+  const [state, setState] = useState(initialState);
+  const [draft, setDraft] = useState<Answer>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const submitted = useRef(false);
+  const busy = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const { questions: round, index, finished, isReview } = state;
   const question = round[index];
+  const checked = state.entries.find(
+    (entry) => entry.questionId === question.id,
+  );
+  const feedback = checked?.feedback ?? null;
+  const answer = checked?.answer ?? draft;
+  const entries = state.entries.map((entry) => ({
+    ...entry,
+    question: round.find((q) => q.id === entry.questionId)!,
+  }));
   const summary = summarizeLesson(
     entries.map((entry) => entry.feedback.status),
     isReview,
@@ -42,10 +58,11 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
   const mistakes = entries.filter(
     (entry) => entry.feedback.status === "incorrect",
   );
+  const backUrl = `/courses/${state.courseId}#${state.topicId}`;
 
   useEffect(() => {
     heading.current?.focus();
-  }, [index, finished, isReview]);
+  }, [index, finished, isReview, state.attemptId]);
 
   function answerLabel() {
     if (question.type === "fill_blank") return String(answer);
@@ -57,56 +74,60 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
       .join("; ");
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (submitted.current || feedback) return;
-    submitted.current = true;
+  async function run(
+    operation: () => Promise<
+      LessonState | Extract<LessonFeedback, { status: "invalid" }>
+    >,
+  ) {
+    if (busy.current) return;
+    busy.current = true;
     setPending(true);
     setError("");
     try {
-      const result = await checkAnswer(question.id, answer);
-      if (result.status === "invalid") {
-        setError(result.message);
-        submitted.current = false;
-        return;
+      const result = await operation();
+      if ("status" in result) setError(result.message);
+      else {
+        setState(result);
+        setDraft(undefined);
       }
-      setFeedback(result);
-      setEntries((previous) => [
-        ...previous,
-        { question, answerText: answerLabel(), feedback: result },
-      ]);
     } catch {
       setError(
-        "Не удалось проверить ответ. Проверь соединение и попробуй ещё раз.",
+        "Не удалось выполнить действие. Попробуй ещё раз или обнови страницу, чтобы восстановить урок.",
       );
-      submitted.current = false;
     } finally {
+      busy.current = false;
       setPending(false);
     }
   }
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (feedback || finished) return;
+    void run(async () => {
+      if (state.attemptId)
+        return saveAnswer(state.attemptId, question.id, answer);
+      const result = await checkDemo(question.id, answer);
+      if (result.status === "invalid") return result;
+      if (!isAnswer(answer)) throw new Error("Invalid answer");
+      return recordDemoAnswer(state, answer, answerLabel(), result);
+    });
+  }
+
   function next() {
     if (!feedback) return;
-    if (index === round.length - 1) {
-      setFinished(true);
-      return;
-    }
-    setIndex(index + 1);
-    setAnswer(undefined);
-    setFeedback(null);
-    submitted.current = false;
+    void run(async () =>
+      state.attemptId
+        ? advanceAttempt(state.attemptId, question.id)
+        : advanceDemo(state),
+    );
   }
 
   function restart(review: boolean) {
-    setRound(review ? mistakes.map((entry) => entry.question) : questions);
-    setIsReview(review);
-    setIndex(0);
-    setAnswer(undefined);
-    setFeedback(null);
-    setEntries([]);
-    setError("");
-    setFinished(false);
-    submitted.current = false;
+    void run(async () =>
+      state.attemptId
+        ? restartAttempt(state.attemptId, review)
+        : restartDemo(state, review, initialState.questions),
+    );
   }
 
   const options =
@@ -122,17 +143,24 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
   return (
     <main className="lesson-shell">
       <header className="lesson-header">
-        <Link className="back-link" href="/courses/programming#recursion">
+        <Link className="back-link" href={backUrl}>
           Вернуться к курсу
         </Link>
-        <span className="demo-label">Демонстрационный урок</span>
+        <span className="demo-label">
+          {state.persisted ? "Урок" : "Демонстрационный урок"}
+        </span>
       </header>
+      {error && (
+        <p className="lesson-error" role="alert">
+          {error}
+        </p>
+      )}
       {finished ? (
         <section className="lesson-result">
           <span className="result-check" aria-hidden="true">
             ✓
           </span>
-          <p className="eyebrow">РЕКУРСИЯ</p>
+          <p className="eyebrow">{title}</p>
           <h1 ref={heading} tabIndex={-1}>
             {isReview ? "Повторение завершено" : "Урок завершён"}
           </h1>
@@ -154,12 +182,13 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
             </div>
             <div>
               <dt>XP за попытку</dt>
-              <dd>+{summary.xp}</dd>
+              <dd>+{state.xpAwarded}</dd>
             </div>
           </dl>
           <p className="lesson-note">
-            10 XP за правильный ответ в полном уроке. Повторение ошибок — 0 XP.
-            Результат этой попытки доступен до обновления страницы.
+            {state.persisted
+              ? "XP начислен за первое полное завершение темы. Повторные прохождения и повтор ошибок — 0 XP. Результат сохранён."
+              : "10 XP за правильный ответ в полном уроке. Повторение ошибок — 0 XP. Демонстрационная попытка доступна до обновления страницы."}
           </p>
           {mistakes.length > 0 && (
             <section className="mistake-list" aria-labelledby="mistakes-title">
@@ -180,6 +209,7 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
             {mistakes.length > 0 && (
               <button
                 className="button button-lime"
+                disabled={pending}
                 onClick={() => restart(true)}
               >
                 Повторить ошибки
@@ -187,14 +217,12 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
             )}
             <button
               className="button button-secondary"
+              disabled={pending}
               onClick={() => restart(false)}
             >
               Пройти заново
             </button>
-            <Link
-              className="button button-secondary"
-              href="/courses/programming#structures"
-            >
+            <Link className="button button-secondary" href={backUrl}>
               К карте тем
             </Link>
           </div>
@@ -203,7 +231,7 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
         <>
           <div className="lesson-progress">
             <div>
-              <span>{isReview ? "Повторение ошибок" : "Рекурсия"}</span>
+              <span>{isReview ? "Повторение ошибок" : title}</span>
               <span>
                 Вопрос {index + 1} из {round.length}
               </span>
@@ -231,7 +259,7 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
                       autoComplete="off"
                       maxLength={500}
                       value={typeof answer === "string" ? answer : ""}
-                      onChange={(event) => setAnswer(event.target.value)}
+                      onChange={(event) => setDraft(event.target.value)}
                       placeholder="Введи пропущенные слова"
                     />
                   </label>
@@ -265,13 +293,13 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
                               const previous = Array.isArray(answer)
                                 ? answer
                                 : [];
-                              setAnswer(
+                              setDraft(
                                 selected
                                   ? previous.filter((id) => id !== option.id)
                                   : [...previous, option.id],
                               );
                             } else
-                              setAnswer(
+                              setDraft(
                                 question.type === "true_false"
                                   ? option.id === "true"
                                   : option.id,
@@ -293,11 +321,6 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
                   })
                 )}
               </fieldset>
-              {error && (
-                <p className="lesson-error" role="alert">
-                  {error}
-                </p>
-              )}
               {!feedback && (
                 <button
                   className="button button-lime check-button"
@@ -326,14 +349,23 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
                 <p>{feedback.explanation}</p>
                 <details className="source-quote">
                   <summary>
-                    Учебный фрагмент · страница {feedback.source.pageStart}
+                    Учебный фрагмент · страницы {feedback.source.pageStart}
+                    {feedback.source.pageEnd !== feedback.source.pageStart
+                      ? `–${feedback.source.pageEnd}`
+                      : ""}
                   </summary>
                   <blockquote>{feedback.source.quote}</blockquote>
                   <p className="lesson-note">
-                    Вручную подготовленный пример конспекта.
+                    {state.persisted
+                      ? "Фрагмент исходного конспекта."
+                      : "Вручную подготовленный пример конспекта."}
                   </p>
                 </details>
-                <button className="button button-lime" onClick={next}>
+                <button
+                  className="button button-lime"
+                  disabled={pending}
+                  onClick={next}
+                >
                   {index === round.length - 1
                     ? "Посмотреть результат"
                     : "Следующий вопрос"}
@@ -342,8 +374,9 @@ export function Lesson({ questions }: { questions: LessonQuestion[] }) {
             )}
           </section>
           <p className="lesson-note">
-            Текущая попытка сбросится при обновлении страницы или выходе из
-            урока.
+            {state.persisted
+              ? "После проверки ответа урок сохраняется автоматически. Можно вернуться к нему позже."
+              : "Демонстрационная попытка сбросится при обновлении страницы или выходе из урока."}
           </p>
         </>
       )}

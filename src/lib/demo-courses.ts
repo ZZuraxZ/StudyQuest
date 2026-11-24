@@ -4,6 +4,7 @@ export type Topic = {
   description: string;
   pages: string;
   minutes: number;
+  hasLesson?: boolean;
 };
 export type Course = {
   id: string;
@@ -11,6 +12,7 @@ export type Course = {
   description: string;
   symbol: string;
   completedTopics: number;
+  completedTopicIds?: string[];
   topics: Topic[];
 };
 
@@ -20,6 +22,7 @@ export const demoCourses: Course[] = [
     title: "Программирование",
     symbol: "{ }",
     completedTopics: 2,
+    completedTopicIds: ["functions", "parameters"],
     description: "От первых функций до работы с файлами. Основы языка C++.",
     topics: [
       {
@@ -38,6 +41,7 @@ export const demoCourses: Course[] = [
       },
       {
         id: "recursion",
+        hasLesson: true,
         title: "Рекурсия",
         description: "Базовый случай, рекурсивный вызов и стек выполнения.",
         pages: "22–34",
@@ -64,6 +68,7 @@ export const demoCourses: Course[] = [
     title: "Математический анализ",
     symbol: "∫",
     completedTopics: 0,
+    completedTopicIds: [],
     description: "Пределы, производные и интегралы. Разбираемся по порядку.",
     topics: [
       {
@@ -101,6 +106,7 @@ export const demoCourses: Course[] = [
     title: "История",
     symbol: "§",
     completedTopics: 3,
+    completedTopicIds: ["reforms", "industrialization", "modernity"],
     description: "Ключевые события и их связи. От реформ до современности.",
     topics: [
       {

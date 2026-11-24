@@ -14,6 +14,38 @@ export type Database = {
   };
   public: {
     Tables: {
+      attempt_answers: {
+        Row: {
+          answer: Json;
+          answer_text: string;
+          attempt_id: string;
+          feedback: Json;
+          question_id: string;
+        };
+        Insert: {
+          answer: Json;
+          answer_text: string;
+          attempt_id: string;
+          feedback: Json;
+          question_id: string;
+        };
+        Update: {
+          answer?: Json;
+          answer_text?: string;
+          attempt_id?: string;
+          feedback?: Json;
+          question_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "attempt_answers_attempt_id_fkey";
+            columns: ["attempt_id"];
+            isOneToOne: false;
+            referencedRelation: "lesson_attempts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       courses: {
         Row: {
           created_at: string;
@@ -76,6 +108,152 @@ export type Database = {
           },
         ];
       };
+      lesson_attempts: {
+        Row: {
+          completed_at: string | null;
+          course_id: string;
+          created_at: string;
+          current_index: number;
+          id: string;
+          lesson_version_id: string;
+          mode: string;
+          parent_attempt_id: string | null;
+          question_ids: string[];
+          status: string;
+          topic_id: string;
+          user_id: string;
+          xp_awarded: number;
+        };
+        Insert: {
+          completed_at?: string | null;
+          course_id: string;
+          created_at?: string;
+          current_index?: number;
+          id?: string;
+          lesson_version_id: string;
+          mode: string;
+          parent_attempt_id?: string | null;
+          question_ids: string[];
+          status?: string;
+          topic_id: string;
+          user_id: string;
+          xp_awarded?: number;
+        };
+        Update: {
+          completed_at?: string | null;
+          course_id?: string;
+          created_at?: string;
+          current_index?: number;
+          id?: string;
+          lesson_version_id?: string;
+          mode?: string;
+          parent_attempt_id?: string | null;
+          question_ids?: string[];
+          status?: string;
+          topic_id?: string;
+          user_id?: string;
+          xp_awarded?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "lesson_attempts_lesson_version_id_course_id_topic_id_fkey";
+            columns: ["lesson_version_id", "course_id", "topic_id"];
+            isOneToOne: false;
+            referencedRelation: "lesson_versions";
+            referencedColumns: ["id", "course_id", "topic_id"];
+          },
+          {
+            foreignKeyName: "lesson_attempts_parent_attempt_id_fkey";
+            columns: ["parent_attempt_id"];
+            isOneToOne: false;
+            referencedRelation: "lesson_attempts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      lesson_versions: {
+        Row: {
+          course_id: string;
+          id: string;
+          is_active: boolean;
+          status: string;
+          title: string;
+          topic_id: string;
+          version: number;
+        };
+        Insert: {
+          course_id: string;
+          id?: string;
+          is_active?: boolean;
+          status?: string;
+          title: string;
+          topic_id: string;
+          version: number;
+        };
+        Update: {
+          course_id?: string;
+          id?: string;
+          is_active?: boolean;
+          status?: string;
+          title?: string;
+          topic_id?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "lesson_versions_course_id_topic_id_fkey";
+            columns: ["course_id", "topic_id"];
+            isOneToOne: false;
+            referencedRelation: "topics";
+            referencedColumns: ["course_id", "id"];
+          },
+        ];
+      };
+      topic_progress: {
+        Row: {
+          best_percent: number;
+          completed_at: string;
+          course_id: string;
+          first_attempt_id: string;
+          topic_id: string;
+          user_id: string;
+          xp_awarded: number;
+        };
+        Insert: {
+          best_percent: number;
+          completed_at: string;
+          course_id: string;
+          first_attempt_id: string;
+          topic_id: string;
+          user_id: string;
+          xp_awarded: number;
+        };
+        Update: {
+          best_percent?: number;
+          completed_at?: string;
+          course_id?: string;
+          first_attempt_id?: string;
+          topic_id?: string;
+          user_id?: string;
+          xp_awarded?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "topic_progress_course_id_topic_id_fkey";
+            columns: ["course_id", "topic_id"];
+            isOneToOne: false;
+            referencedRelation: "topics";
+            referencedColumns: ["course_id", "id"];
+          },
+          {
+            foreignKeyName: "topic_progress_first_attempt_id_fkey";
+            columns: ["first_attempt_id"];
+            isOneToOne: false;
+            referencedRelation: "lesson_attempts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       topics: {
         Row: {
           course_id: string;
@@ -122,7 +300,23 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      advance_lesson: {
+        Args: { p_attempt_id: string; p_question_id: string };
+        Returns: Json;
+      };
       is_catalog_admin: { Args: never; Returns: boolean };
+      open_lesson: {
+        Args: { p_course_id: string; p_topic_id: string };
+        Returns: Json;
+      };
+      restart_lesson: {
+        Args: { p_attempt_id: string; p_review: boolean };
+        Returns: Json;
+      };
+      submit_lesson_answer: {
+        Args: { p_answer: Json; p_attempt_id: string; p_question_id: string };
+        Returns: Json;
+      };
     };
     Enums: {
       [_ in never]: never;

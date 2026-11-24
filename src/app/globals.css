@@ -1314,3 +1314,10 @@ h3 {
     gap: 8px;
   }
 }
+
+.overview-grid.stats-only {
+  grid-template-columns: 1fr;
+}
+.lesson-header + .lesson-error {
+  margin-bottom: 24px;
+}

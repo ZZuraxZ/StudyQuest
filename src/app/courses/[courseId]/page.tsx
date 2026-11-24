@@ -23,6 +23,14 @@ export default async function CoursePage({ params }: CoursePageProps) {
   const { courseId } = await params;
   const course = await requireCourse(courseId);
   const progress = getCourseProgress(course);
+  const completedIds = new Set(
+    course.completedTopicIds ??
+      course.topics.slice(0, course.completedTopics).map((topic) => topic.id),
+  );
+  const nextTopic =
+    course.topics.find(
+      (topic) => !completedIds.has(topic.id) && topic.hasLesson,
+    ) ?? course.topics.find((topic) => !completedIds.has(topic.id));
 
   return (
     <AppShell courseId={course.id}>
@@ -54,8 +62,8 @@ export default async function CoursePage({ params }: CoursePageProps) {
           </p>
           <ol className="topic-list">
             {course.topics.map((topic, index) => {
-              const completed = index < course.completedTopics;
-              const current = index === course.completedTopics;
+              const completed = completedIds.has(topic.id);
+              const current = topic.id === nextTopic?.id;
               return (
                 <li
                   className={`topic-item ${completed ? "done" : ""} ${current ? "current" : ""}`}
@@ -95,18 +103,17 @@ export default async function CoursePage({ params }: CoursePageProps) {
                     </summary>
                     <div className="topic-body">
                       <p>{topic.description}</p>
-                      {course.id === "programming" &&
-                      topic.id === "recursion" ? (
+                      {topic.hasLesson ? (
                         <Link
                           className="button button-lime topic-start"
-                          href="/courses/programming/lessons/recursion"
+                          href={`/courses/${course.id}/lessons/${topic.id}`}
+                          prefetch={false}
                         >
-                          Начать урок · 4 вопроса
+                          {completed ? "Повторить урок" : "Открыть урок"}
                         </Link>
                       ) : (
                         <p className="topic-preview-note">
-                          Задания для этой темы готовятся. Попробуй
-                          демонстрационный урок «Рекурсия» в программировании.
+                          Задания для этой темы готовятся.
                         </p>
                       )}
                     </div>
