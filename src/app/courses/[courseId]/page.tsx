@@ -4,6 +4,7 @@ import { AppShell } from "@/components/app-shell";
 import { Progress } from "@/components/progress";
 import { getCourseProgress } from "@/lib/demo-courses";
 import { requireCourse } from "@/lib/catalog";
+import { getAppMode } from "@/lib/supabase/config";
 
 type CoursePageProps = { params: Promise<{ courseId: string }> };
 
@@ -23,6 +24,7 @@ export default async function CoursePage({ params }: CoursePageProps) {
   const { courseId } = await params;
   const course = await requireCourse(courseId);
   const progress = getCourseProgress(course);
+  const isDemo = getAppMode() === "demo";
   const completedIds = new Set(
     course.completedTopicIds ??
       course.topics.slice(0, course.completedTopics).map((topic) => topic.id),
@@ -143,12 +145,20 @@ export default async function CoursePage({ params }: CoursePageProps) {
           <section className="panel source-panel">
             <span className="file-label">КОНСПЕКТ</span>
             <h2>Материалы предмета</h2>
+            {!isDemo && (
+              <a className="button button-lime" href={`/api/courses/${encodeURIComponent(course.id)}/notes`} target="_blank" rel="noopener noreferrer">
+                Открыть конспект ↗
+              </a>
+            )}
             <p>
-              Страницы в темах показывают пример привязки к исходному документу.
+              {isDemo
+                ? "Страницы в темах показывают пример привязки к учебному материалу."
+                : "В темах указаны номера страниц исходного PDF-конспекта."}
             </p>
             <p className="source-note">
-              Это демонстрационный курс. Загрузка и просмотр оригинального PDF
-              появятся позднее.
+              {isDemo
+                ? "Это демонстрационный курс с учебными примерами."
+                : "После проверки ответа нажми «Открыть в конспекте», чтобы перейти к странице источника в оригинальном PDF."}
             </p>
           </section>
         </aside>
