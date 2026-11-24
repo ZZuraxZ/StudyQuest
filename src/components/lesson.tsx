@@ -201,6 +201,9 @@ export function Lesson({
                     Правильный ответ — {entry.feedback.correctAnswerText}
                   </p>
                   <p>{entry.feedback.explanation}</p>
+                  {state.persisted && state.attemptId && (
+                    <a className="button button-outline" target="_blank" rel="noopener noreferrer" href={`/api/attempts/${state.attemptId}/sources/${encodeURIComponent(entry.question.id)}`}>Открыть в конспекте ↗</a>
+                  )}
                 </article>
               ))}
             </section>
@@ -347,6 +350,9 @@ export function Lesson({
                   </p>
                 )}
                 <p>{feedback.explanation}</p>
+                {state.persisted && state.attemptId && (
+                  <a className="button button-outline" target="_blank" rel="noopener noreferrer" href={`/api/attempts/${state.attemptId}/sources/${encodeURIComponent(question.id)}`}>Открыть в конспекте · стр. {feedback.source.pageStart} ↗</a>
+                )}
                 <details className="source-quote">
                   <summary>
                     Учебный фрагмент · страницы {feedback.source.pageStart}
