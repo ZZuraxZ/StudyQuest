@@ -1296,7 +1296,10 @@ strong, .stat-line strong, .large-progress { font-weight: 500; }
  .topbar > span { max-width: 44%; }
  .account-actions { flex-wrap: wrap; justify-content: flex-end; }
  .course-heading .lead { margin-left: 0; }
- .topic-detail summary > span:first-child { min-width: 0; flex: 1; }
+ .topic-detail summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+ .topic-detail summary > span:first-child { min-width: 0; grid-column: 1 / -1; }
+ .topic-state { margin-left: 0; }
+ .expand-indicator { justify-self: end; }
  .topic-title, .continue-card h2 { overflow-wrap: anywhere; }
  .button { white-space: normal; text-align: center; }
 }
