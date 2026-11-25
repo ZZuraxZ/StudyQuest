@@ -75,6 +75,8 @@ pnpm build
 
 ## Документация
 
+- [Администраторская очередь обработки PDF](docs/pdf-processing.md)
+
 - [Стартовые PDF и подготовка импорта](docs/catalog-import.md)
 - [Supabase, вход и роли](docs/supabase.md)
 - [Архитектура и путь данных](docs/architecture.md)
