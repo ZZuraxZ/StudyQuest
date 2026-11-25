@@ -47,7 +47,7 @@ export default async function CoursePage({ params }: CoursePageProps) {
           {course.symbol}
         </span>
         <div>
-          <p className="eyebrow">ТВОЙ ПРЕДМЕТ</p>
+          <p className="eyebrow">Твой предмет</p>
           <h1>{course.title}</h1>
           <p className="lead">{course.description}</p>
         </div>
@@ -143,7 +143,7 @@ export default async function CoursePage({ params }: CoursePageProps) {
             )}
           </section>
           <section className="panel source-panel">
-            <span className="file-label">КОНСПЕКТ</span>
+            <span className="file-label">Конспект</span>
             <h2>Материалы предмета</h2>
             {!isDemo && (
               <a className="button button-lime" href={`/api/courses/${encodeURIComponent(course.id)}/notes`} target="_blank" rel="noopener noreferrer">

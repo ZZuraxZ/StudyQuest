@@ -39,10 +39,10 @@ export default async function HomePage() {
   return (
     <AppShell>
       <div className="page-heading">
-        <p className="eyebrow">ГОТОВИМСЯ К СЕССИИ</p>
-        <h1>Учёба в твоём темпе</h1>
+        <p className="eyebrow">Подготовка к сессии</p>
+        <h1>От конспекта к решённой теме</h1>
         <p className="lead">
-          Одна тема за другой — и сложное становится понятным.
+          Выбери предмет, повтори материал и проверь себя в коротком уроке
         </p>
       </div>
       {totalTopics > 0 && (
@@ -53,7 +53,7 @@ export default async function HomePage() {
               aria-labelledby="continue-heading"
             >
               <div className="continue-copy">
-                <span className="dark-label">ПРОДОЛЖИТЬ ПОДГОТОВКУ</span>
+                <span className="dark-label">Следующая тема</span>
                 <p className="continue-subject">
                   {course.title} · тема {course.topics.indexOf(topic) + 1} из{" "}
                   {course.topics.length}
@@ -68,17 +68,6 @@ export default async function HomePage() {
                   Продолжить урок
                 </Link>
               </div>
-              <div className="recursion-art" aria-hidden="true">
-                <div>
-                  <div>
-                    <div>
-                      <span>
-                        {topic.id === "recursion" ? "f(x)" : course.symbol}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
             </section>
           )}
           <section
@@ -86,7 +75,7 @@ export default async function HomePage() {
             aria-labelledby="progress-heading"
           >
             <span className="eyebrow" id="progress-heading">
-              ТВОЙ ПРОГРЕСС
+              Твой прогресс
             </span>
             <div className="stat-line">
               <strong>

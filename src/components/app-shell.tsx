@@ -34,7 +34,7 @@ export async function AppShell({
           >
             Мои предметы
           </Link>
-          <p className="nav-label">БИБЛИОТЕКА</p>
+          <p className="nav-label">Библиотека</p>
           {courses.map((course) => (
             <Link
               className={`nav-course ${courseId === course.id ? "selected" : ""}`}

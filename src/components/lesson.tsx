@@ -340,7 +340,7 @@ export function Lesson({
                 role="status"
               >
                 <h2>
-                  {feedback.status === "correct" ? "Верно!" : "Пока не совсем"}
+                  {feedback.status === "correct" ? "Верно" : "Пока не совсем"}
                 </h2>
                 {feedback.status === "incorrect" && (
                   <p>
