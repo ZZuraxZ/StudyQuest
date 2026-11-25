@@ -44,6 +44,8 @@ pnpm dev
 
 ## Проверки
 
+Для автоматической публикации Vercel email автора коммита должен быть подтверждён в GitHub-аккаунте, подключённом к Vercel. Настройки автора для этого репозитория задаются через `git config --local user.name` и `git config --local user.email`.
+
 ```powershell
 pnpm test
 pnpm lint
