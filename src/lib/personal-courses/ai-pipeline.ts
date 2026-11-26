@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import { mkdir, readFile, rmdir, stat } from "node:fs/promises";
+import { mkdir, readFile, readdir, rmdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { confirmedSource, generateDraft, reserveBasisWebCall } from "../../../scripts/ai-pilot.ts";
@@ -20,6 +20,29 @@ const run = promisify(execFile);
 async function boundedJson(path: string, limit: number) {
   if ((await stat(path)).size > limit) throw new Error("local_file_too_large");
   return record(JSON.parse(await readFile(path, "utf8")));
+}
+
+export async function latestPersonalDraft(review: Review, topic: number, outputRoot = resolve(".local/ai-pilot")) {
+  if (review.status !== "confirmed" || !review.page_count) return null;
+  const topics = validateTopics(review.confirmed_topics, review.page_count);
+  if (!topics[topic - 1]) return null;
+  const snapshot = { id: review.source_sha256, courseId: review.course_id, pageCount: review.page_count, topics };
+  const revision = createHash("sha256").update(JSON.stringify(snapshot)).digest("hex");
+  const runs = join(outputRoot, "runs");
+  const directories = await readdir(runs).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  let latest: { generation: number; questions: unknown[] } | null = null;
+  for (const directory of directories.filter(name => /^[a-f0-9]{64}$/u.test(name))) {
+    const draft = await boundedJson(join(runs, directory, "draft.json"), 512_000).catch(() => null);
+    if (draft?.revision !== revision || draft.documentId !== review.source_sha256 || draft.topic !== topic ||
+        draft.status !== "needs_review" || typeof draft.generation !== "number" ||
+        !Number.isSafeInteger(draft.generation) || draft.generation <= (latest?.generation ?? 0) ||
+        !Array.isArray(draft.questions) || draft.questions.length !== 10) continue;
+    latest = { generation: draft.generation, questions: draft.questions };
+  }
+  return latest;
 }
 
 async function renderPage(original: string, page: number): Promise<Buffer> {

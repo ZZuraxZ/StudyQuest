@@ -1,6 +1,6 @@
 import { getPersonalPilot } from "@/lib/personal-courses/pilot";
 import { basisWebProvider, basisWebTranscriber } from "@/lib/ai/basisweb";
-import { generatePersonalLesson } from "@/lib/personal-courses/ai-pipeline";
+import { generatePersonalLesson, latestPersonalDraft } from "@/lib/personal-courses/ai-pipeline";
 import { isUuid } from "@/lib/learning/lesson-state";
 
 export const runtime = "nodejs";
@@ -35,40 +35,66 @@ async function readOptions(request: Request): Promise<{ topic: number; generatio
   }
 }
 
-export async function POST(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
+type Context = { params: Promise<{ courseId: string }> };
+
+async function ownedPilot({ params }: Context) {
   if (process.env.STUDYQUEST_PERSONAL_AI_API !== "true" || process.env.BASISWEB_PILOT_APPROVED !== "true") {
-    return error("generation_unavailable", 404);
+    return null;
   }
   const { courseId } = await params;
-  const origin = request.headers.get("origin");
-  if (!isUuid(courseId) || (origin !== null && origin !== new URL(process.env.APP_URL ?? request.url).origin)) {
-    return error("generation_unavailable", 404);
-  }
+  if (!isUuid(courseId)) return null;
   const pilot = await getPersonalPilot();
-  if (!pilot) return error("generation_unavailable", 404);
+  if (!pilot) return null;
   const course = await pilot.client.from("personal_courses").select("id")
     .eq("id", courseId).eq("owner_id", pilot.user.id).maybeSingle();
-  if (course.error || !course.data) return error("generation_unavailable", 404);
+  return course.error || !course.data ? null : { client: pilot.client, courseId };
+}
 
-  const input = await readOptions(request);
-  if (!input) return error("invalid_generation_request", 400);
+async function confirmedReview(pilot: NonNullable<Awaited<ReturnType<typeof ownedPilot>>>) {
   const review = await pilot.client.from("personal_pdf_reviews")
     .select("course_id, status, source_sha256, page_count, flagged_pages, confirmed_topics")
-    .eq("course_id", courseId).maybeSingle();
-  if (review.error || review.data?.status !== "confirmed") return error("personal_topics_not_confirmed", 409);
+    .eq("course_id", pilot.courseId).maybeSingle();
+  return review.error || review.data?.status !== "confirmed" ? null : review.data;
+}
+
+export async function GET(request: Request, context: Context) {
+  const pilot = await ownedPilot(context);
+  if (!pilot) return error("generation_unavailable", 404);
+  const topic = Number(new URL(request.url).searchParams.get("topic"));
+  if (!Number.isSafeInteger(topic) || topic < 1) return error("invalid_generation_request", 400);
+  const review = await confirmedReview(pilot);
+  if (!review) return error("personal_topics_not_confirmed", 409);
+  try {
+    return Response.json({ draft: await latestPersonalDraft(review, topic) }, { headers: noStore });
+  } catch {
+    return error("draft_unavailable", 500);
+  }
+}
+
+export async function POST(request: Request, context: Context) {
+  const origin = request.headers.get("origin");
+  if (origin !== null && origin !== new URL(process.env.APP_URL ?? request.url).origin) {
+    return error("generation_unavailable", 404);
+  }
+  const pilot = await ownedPilot(context);
+  if (!pilot) return error("generation_unavailable", 404);
+  const input = await readOptions(request);
+  if (!input) return error("invalid_generation_request", 400);
+  const review = await confirmedReview(pilot);
+  if (!review) return error("personal_topics_not_confirmed", 409);
 
   try {
     const endpoint = process.env.BASISWEB_CHAT_ENDPOINT ?? "";
     const key = process.env.BASISWEB_API_KEY ?? "";
     const generate = basisWebProvider(endpoint, key);
-    const result = await generatePersonalLesson(review.data, input.topic, input.generation, {
+    const result = await generatePersonalLesson(review, input.topic, input.generation, {
       transcribe: basisWebTranscriber(endpoint, key),
       generate,
       retrySourceReferences: source => generate(source, "sources"),
       generateByType: generate,
       maxCalls: Number(process.env.BASISWEB_PILOT_MAX_CALLS),
     });
-    return Response.json(result, { headers: noStore });
+    return Response.json({ ...result, generation: input.generation }, { headers: noStore });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "";
     const code = (cause as NodeJS.ErrnoException).code;

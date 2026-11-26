@@ -8,6 +8,7 @@ import { MAX_PERSONAL_PDF_MIB } from "@/lib/personal-courses/pdf";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { createPersonalCourse } from "./actions";
 import { TopicReviewForm } from "./topic-review-form";
+import { TopicGeneration } from "./topic-generation";
 import { PersonalPdfUpload } from "./pdf-upload";
 
 const statusMessages: ReadonlyMap<string, string> = new Map([
@@ -22,6 +23,7 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
   const pilot = await getPersonalPilot();
   if (!pilot) notFound();
   const { url, key } = getSupabaseConfig();
+  const generationEnabled = process.env.STUDYQUEST_PERSONAL_AI_API === "true" && process.env.BASISWEB_PILOT_APPROVED === "true";
   const { status } = await searchParams;
   const message = typeof status === "string" ? statusMessages.get(status) : undefined;
   const result = await pilot.client.from("personal_courses").select("id, title").eq("owner_id", pilot.user.id).order("slot");
@@ -40,20 +42,20 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
 
   return (
     <AppShell>
-      <div className="page-heading">
+      <div className="page-heading personal-course-heading">
         <Link className="back-link" href="/">К общему каталогу</Link>
         <h1>Личные курсы</h1>
         <p className="lead">В пилоте доступно до пяти курсов и один PDF до {MAX_PERSONAL_PDF_MIB} МиБ на курс.</p>
       </div>
       {message && <p role="status">{message}</p>}
       {courses.length < COURSE_LIMIT && (
-        <form className="auth-form" action={createPersonalCourse}>
+        <form className="auth-form personal-course-create" action={createPersonalCourse}>
           <label>Название курса <input name="title" required maxLength={120} /></label>
           <button className="button button-lime" type="submit">Создать курс</button>
         </form>
       )}
       {courses.map(course => (
-        <section className="page-heading" key={course.id}>
+        <section className="personal-course" key={course.id}>
           <h2>{course.title}</h2>
           {course.pdfStatusUnavailable ? <p>Статус конспекта временно недоступен.</p> : course.hasPdf ? (
             <a className="button button-outline" href={`/personal-courses/${course.id}/pdf`}>Скачать конспект</a>
@@ -71,13 +73,15 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
           )}
           {course.review?.status === "confirmed" && course.review.page_count && (
             <>
-              <h3>Подтверждённые темы</h3>
-              <ol>
+              <h3 className="personal-course-topics-heading">Подтверждённые темы</h3>
+              {generationEnabled ? (
+                <TopicGeneration courseId={course.id} topics={validateTopics(course.review.confirmed_topics, course.review.page_count)} />
+              ) : <ol>
                 {validateTopics(course.review.confirmed_topics, course.review.page_count).map(topic => (
                   <li key={topic.firstPage}>{topic.title} · PDF {topic.firstPage}{topic.lastPage !== topic.firstPage && `–${topic.lastPage}`}</li>
                 ))}
-              </ol>
-              {course.review.flagged_pages.length > 0 && (
+              </ol>}
+              {!generationEnabled && course.review.flagged_pages.length > 0 && (
                 <p>Перед генерацией нужна проверенная расшифровка для страниц {course.review.flagged_pages.join(", ")}.</p>
               )}
             </>

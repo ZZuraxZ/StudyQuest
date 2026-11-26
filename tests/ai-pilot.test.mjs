@@ -9,7 +9,7 @@ import { basisWebProvider, basisWebTranscriber } from '../src/lib/ai/basisweb.ts
 import { validateGeneration, validateModelGeneration } from '../src/lib/ai/generation.ts';
 import { createAiReview } from '../scripts/ai-review.ts';
 import { preparePersonalAiInput } from '../scripts/personal-ai-prepare.ts';
-import { generatePersonalLesson } from '../src/lib/personal-courses/ai-pipeline.ts';
+import { generatePersonalLesson, latestPersonalDraft } from '../src/lib/personal-courses/ai-pipeline.ts';
 
 const quote = 'Последовательность называется возрастающей';
 const source = { title: 'Последовательности', pages: [{ page: 2, text: `${quote}, если каждый следующий член больше предыдущего.` }] };
@@ -111,6 +111,8 @@ test('personal generation transcribes flagged pages once and shares the paid cal
     });
     assert.equal(recovered.questions.length, 10);
     assert.deepEqual(batches, ['single_choice', 'multiple_choice', 'true_false', 'fill_blank']);
+    assert.deepEqual(await latestPersonalDraft(review, 1, options.outputRoot), { generation: 2, questions: recovered.questions });
+    assert.equal(await latestPersonalDraft({ ...review, course_id: 'different-course' }, 1, options.outputRoot), null);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
