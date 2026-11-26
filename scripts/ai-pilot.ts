@@ -1,0 +1,100 @@
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, rmdir, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { BASISWEB_MODEL, basisWebProvider, OUTPUT_TOKENS } from '../src/lib/ai/basisweb.ts';
+import { PROMPT_VERSION, record, validateGeneration, validateSource, type LessonSource } from '../src/lib/ai/generation.ts';
+import { atomicJson, MAX_PAGES, QUEUE_ROOT } from './pdf-queue.ts';
+import { validateTopics } from './pdf-topics.ts';
+
+const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+async function localJson(path: string, maxBytes: number): Promise<unknown> {
+  if ((await stat(path)).size > maxBytes) throw new Error('local_input_too_large');
+  return JSON.parse(await readFile(path, 'utf8')) as unknown;
+}
+
+export async function confirmedSource(file: string, root = QUEUE_ROOT) {
+  const input = record(await localJson(file, 100_000));
+  const { documentId, revision, topic, generation } = input;
+  if (typeof documentId !== 'string' || !/^[a-f0-9]{64}$/u.test(documentId) ||
+      typeof revision !== 'string' || !/^[a-f0-9]{64}$/u.test(revision) ||
+      typeof topic !== 'number' || !Number.isSafeInteger(topic) || topic < 1 ||
+      typeof generation !== 'number' || !Number.isSafeInteger(generation) || generation < 1) throw new Error('invalid_request');
+  const snapshot = record(await localJson(join(root, documentId, `topics.confirmed.${revision}.json`), 250_000));
+  const { pageCount } = snapshot;
+  if (snapshot.id !== documentId || digest(snapshot) !== revision ||
+      typeof pageCount !== 'number' || !Number.isInteger(pageCount) || pageCount < 1 || pageCount > MAX_PAGES) {
+    throw new Error('invalid_snapshot');
+  }
+  const selected = validateTopics(snapshot.topics, pageCount)[topic - 1];
+  if (!selected) throw new Error('unknown_topic');
+  const source = validateSource(input.pages, selected.firstPage, selected.lastPage, selected.title);
+  return { documentId, revision, topic, generation, source };
+}
+
+export async function generateDraft(
+  input: Awaited<ReturnType<typeof confirmedSource>>,
+  provider: (source: LessonSource) => Promise<unknown>,
+  outputRoot: string,
+  maxCalls: number,
+) {
+  if (!Number.isInteger(maxCalls) || maxCalls < 1 || maxCalls > 50) throw new Error('invalid_call_limit');
+  const { documentId, revision, topic, generation, source } = input;
+  const topicId = `${documentId}:${revision}:${topic}`;
+  const metadata = { documentId, revision, topic, generation, promptVersion: PROMPT_VERSION, model: BASISWEB_MODEL };
+  const runId = digest(metadata);
+  const sourceHash = digest(source);
+  const runs = join(outputRoot, 'runs');
+  const budget = join(outputRoot, 'budget');
+  await Promise.all([mkdir(runs, { recursive: true }), mkdir(budget, { recursive: true })]);
+  const directory = join(runs, runId);
+  const path = join(directory, 'draft.json');
+
+  try {
+    const saved = record(await localJson(path, 512_000));
+    if (saved.sourceHash !== sourceHash) throw new Error('generation_source_changed');
+    return { path, reused: true };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+
+  await mkdir(directory);
+  let claimed = false;
+  for (let slot = 1; slot <= maxCalls; slot++) {
+    try {
+      await mkdir(join(budget, String(slot)));
+      claimed = true;
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  if (!claimed) {
+    await rmdir(directory);
+    throw new Error('pilot_quota_exhausted');
+  }
+  const questions = validateGeneration(await provider(source), source, runId, topicId);
+  await atomicJson(path, { ...metadata, sourceHash, status: 'needs_review', questions });
+  return { path, reused: false };
+}
+
+async function main() {
+  const [mode, inputFile, extra] = process.argv.slice(2);
+  if (extra || !inputFile || !['prepare', 'generate'].includes(mode)) throw new Error('usage');
+  const input = await confirmedSource(resolve(inputFile));
+  if (mode === 'prepare') {
+    console.log(JSON.stringify({ topic: input.topic, generation: input.generation, pages: input.source.pages.map(page => page.page), outputTokenLimit: OUTPUT_TOKENS }));
+    return;
+  }
+  if (process.env.BASISWEB_PILOT_APPROVED !== 'true') throw new Error('pilot_disabled');
+  const provider = basisWebProvider(process.env.BASISWEB_CHAT_ENDPOINT ?? '', process.env.BASISWEB_API_KEY ?? '');
+  console.log(JSON.stringify(await generateDraft(input, provider, resolve('.local/ai-pilot'), Number(process.env.BASISWEB_PILOT_MAX_CALLS))));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch(() => {
+    console.error('AI pilot failed. Check command, confirmed topic, reviewed input, generation number and pilot settings.');
+    process.exitCode = 1;
+  });
+}
