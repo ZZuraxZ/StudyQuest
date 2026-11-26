@@ -4,23 +4,24 @@ import { AppShell } from "@/components/app-shell";
 import { COURSE_LIMIT, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
 import { validateTopics } from "@/lib/learning/topic-structure";
 import { formatPersonalTopics } from "@/lib/personal-courses/topic-editor";
+import { MAX_PERSONAL_PDF_MIB } from "@/lib/personal-courses/pdf";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 import { createPersonalCourse } from "./actions";
 import { TopicReviewForm } from "./topic-review-form";
+import { PersonalPdfUpload } from "./pdf-upload";
 
 const statusMessages: ReadonlyMap<string, string> = new Map([
   ["created", "Курс создан. Теперь можно загрузить конспект."],
-  ["uploaded", "Конспект загружен."],
   ["topics-confirmed", "Темы сохранены."],
   ["invalid-title", "Введите название длиной до 120 символов."],
   ["limit", "В пилоте можно создать до пяти курсов."],
-  ["invalid-pdf", "Выберите PDF размером до 3 МиБ."],
-  ["upload-failed", "Загрузка не завершилась. Обновите страницу и попробуйте ещё раз."],
   ["create-failed", "Курс не удалось создать. Обновите страницу и попробуйте ещё раз."],
 ]);
 
 export default async function PersonalCoursesPage({ searchParams }: { searchParams: Promise<{ status?: string | string[] }> }) {
   const pilot = await getPersonalPilot();
   if (!pilot) notFound();
+  const { url, key } = getSupabaseConfig();
   const { status } = await searchParams;
   const message = typeof status === "string" ? statusMessages.get(status) : undefined;
   const result = await pilot.client.from("personal_courses").select("id, title").eq("owner_id", pilot.user.id).order("slot");
@@ -32,8 +33,9 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
 
   const bucket = pilot.client.storage.from(PERSONAL_NOTES_BUCKET);
   const courses = await Promise.all(result.data.map(async course => {
-    const pdf = await bucket.exists(personalPdfPath(pilot.user.id, course.id)).catch(() => null);
-    return { ...course, hasPdf: pdf?.data === true, pdfStatusUnavailable: pdf === null, review: reviewsByCourse.get(course.id) };
+    const path = personalPdfPath(pilot.user.id, course.id);
+    const pdf = await bucket.exists(path).catch(() => null);
+    return { ...course, path, hasPdf: pdf?.data === true, pdfStatusUnavailable: pdf === null, review: reviewsByCourse.get(course.id) };
   }));
 
   return (
@@ -41,7 +43,7 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
       <div className="page-heading">
         <Link className="back-link" href="/">К общему каталогу</Link>
         <h1>Личные курсы</h1>
-        <p className="lead">В пилоте доступно до пяти курсов и один PDF до 3 МиБ на курс.</p>
+        <p className="lead">В пилоте доступно до пяти курсов и один PDF до {MAX_PERSONAL_PDF_MIB} МиБ на курс.</p>
       </div>
       {message && <p role="status">{message}</p>}
       {courses.length < COURSE_LIMIT && (
@@ -56,10 +58,7 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
           {course.pdfStatusUnavailable ? <p>Статус конспекта временно недоступен.</p> : course.hasPdf ? (
             <a className="button button-outline" href={`/personal-courses/${course.id}/pdf`}>Скачать конспект</a>
           ) : (
-            <form className="auth-form" method="post" encType="multipart/form-data" action={`/personal-courses/${course.id}/pdf`}>
-              <label>Конспект в PDF <input type="file" name="pdf" accept="application/pdf,.pdf" required /></label>
-              <button className="button button-outline" type="submit">Загрузить конспект</button>
-            </form>
+            <PersonalPdfUpload path={course.path} url={url} publicKey={key} />
           )}
           {course.hasPdf && !course.review && <p>Конспект ожидает обработки.</p>}
           {course.review?.status === "failed" && <p>Не удалось обработать PDF. Проверьте, что файл открывается, доступен без пароля и содержит до 300 страниц.</p>}

@@ -1,5 +1,10 @@
--- Run after personal-course pilot migration. All fixtures are rolled back.
+-- Run after the personal-course pilot and upload-limit migrations. All fixtures are rolled back.
 begin;
+do $$ begin
+  if (select file_size_limit from storage.buckets where id='studyquest-personal-notes') is distinct from 52428800 then
+    raise exception 'Personal PDF storage limit differs from the app limit';
+  end if;
+end $$;
 insert into auth.users(id,email) values
 ('fad06860-ac4a-4701-9423-55c7748e50c1','personal-qa-one@studyquest.invalid'),
 ('fad06860-ac4a-4701-9423-55c7748e50c2','personal-qa-two@studyquest.invalid'),
