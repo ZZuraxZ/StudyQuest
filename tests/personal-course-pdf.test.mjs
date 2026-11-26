@@ -29,6 +29,7 @@ test("personal PDF download requires an owned course and returns a private redir
   const context = { params: Promise.resolve({ courseId }) };
   const url = `${origin}/personal-courses/${courseId}/pdf`;
   let visible = true;
+  let signedOptions;
   const expectedPath = `owner/${courseId}/original.pdf`;
   setPilot({
     user: { id: "owner" },
@@ -48,7 +49,7 @@ test("personal PDF download requires an owned course and returns a private redir
             async createSignedUrl(path, ttl, options) {
               assert.equal(path, expectedPath);
               assert.equal(ttl, 60);
-              assert.deepEqual(options, { download: "notes.pdf" });
+              signedOptions = options;
               return { data: { signedUrl: "https://storage.example/notes?token=fake" } };
             },
           };
@@ -61,7 +62,13 @@ test("personal PDF download requires an owned course and returns a private redir
   visible = true;
   const download = await GET(new Request(url), context);
   assert.equal(download.status, 303);
+  assert.deepEqual(signedOptions, { download: "notes.pdf" });
   assert.equal(download.headers.get("cache-control"), "private, no-store");
+  const preview = await GET(new Request(url + "?page=2"), context);
+  assert.equal(preview.status, 303);
+  assert.equal(new URL(preview.headers.get("location")).hash, "#page=2");
+  assert.equal(signedOptions, undefined);
+  assert.equal((await GET(new Request(url + "?page=301"), context)).status, 404);
 });
 
 test("PDF checks accept files larger than 3 MiB and stop at the 50 MiB limit", async () => {

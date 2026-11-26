@@ -17,7 +17,11 @@ export type LessonFeedback =
     };
 
 export function getLessonQuestions(): LessonQuestion[] {
-  return demoQuestions.map((question) => {
+  return toLessonQuestions(demoQuestions);
+}
+
+export function toLessonQuestions(questions: Question[]): LessonQuestion[] {
+  return questions.map((question) => {
     // Return only public fields. Explanations and source quotes arrive after grading.
     const { id, topicId, prompt, difficulty, type } = question;
     const common = { id, topicId, prompt, difficulty };
@@ -41,6 +45,10 @@ export function checkDemoAnswer(
       status: "invalid",
       message: "Вопрос не найден. Вернись к курсу и открой урок заново.",
     };
+  return checkLessonAnswer(question, answer);
+}
+
+export function checkLessonAnswer(question: Question, answer: unknown): LessonFeedback {
   const result = gradeAnswer(question, answer);
   if (result.status === "invalid") return result;
 

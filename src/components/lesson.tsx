@@ -8,7 +8,8 @@ import {
   advanceAttempt,
   restartAttempt,
 } from "@/app/lesson-actions";
-import type { LessonFeedback } from "@/lib/learning/lesson";
+import { checkLessonAnswer, type LessonFeedback } from "@/lib/learning/lesson";
+import type { Question } from "@/lib/learning/questions";
 import { Progress } from "@/components/progress";
 import { summarizeLesson } from "@/lib/learning/lesson-summary";
 import {
@@ -30,9 +31,11 @@ const instructions = {
 export function Lesson({
   initialState,
   title,
+  practice,
 }: {
   initialState: LessonState;
   title: string;
+  practice?: { questions: Question[]; backHref: string; pdfHref: string };
 }) {
   const [state, setState] = useState(initialState);
   const [draft, setDraft] = useState<Answer>();
@@ -58,7 +61,7 @@ export function Lesson({
   const mistakes = entries.filter(
     (entry) => entry.feedback.status === "incorrect",
   );
-  const backUrl = `/courses/${state.courseId}#${state.topicId}`;
+  const backUrl = practice?.backHref ?? `/courses/${state.courseId}#${state.topicId}`;
 
   useEffect(() => {
     heading.current?.focus();
@@ -91,9 +94,8 @@ export function Lesson({
         setDraft(undefined);
       }
     } catch {
-      setError(
-        "Не удалось выполнить действие. Попробуй ещё раз или обнови страницу, чтобы восстановить урок.",
-      );
+      setError(practice ? "Не удалось выполнить действие. Попробуй ещё раз."
+        : "Не удалось выполнить действие. Попробуй ещё раз или обнови страницу, чтобы восстановить урок.");
     } finally {
       busy.current = false;
       setPending(false);
@@ -106,7 +108,9 @@ export function Lesson({
     void run(async () => {
       if (state.attemptId)
         return saveAnswer(state.attemptId, question.id, answer);
-      const result = await checkDemo(question.id, answer);
+      const definition = practice?.questions.find(item => item.id === question.id);
+      if (practice && !definition) throw new Error("Unknown practice question");
+      const result = definition ? checkLessonAnswer(definition, answer) : await checkDemo(question.id, answer);
       if (result.status === "invalid") return result;
       if (!isAnswer(answer)) throw new Error("Invalid answer");
       return recordDemoAnswer(state, answer, answerLabel(), result);
@@ -147,7 +151,7 @@ export function Lesson({
           Вернуться к курсу
         </Link>
         <span className="demo-label">
-          {state.persisted ? "Урок" : "Демонстрационный урок"}
+          {practice ? "Практика по конспекту" : state.persisted ? "Урок" : "Демонстрационный урок"}
         </span>
       </header>
       {error && (
@@ -166,10 +170,10 @@ export function Lesson({
           </h1>
           <p className="lead">
             {mistakes.length === 0
-              ? "Все ответы верны. Отличная работа!"
+              ? practice ? "Все ответы верны." : "Все ответы верны. Отличная работа!"
               : "Ошибки помогают понять, к чему стоит вернуться."}
           </p>
-          <dl className="result-stats">
+          <dl className={practice ? "result-stats practice-result-stats" : "result-stats"}>
             <div>
               <dt>Верных ответов</dt>
               <dd>
@@ -180,13 +184,13 @@ export function Lesson({
               <dt>Успешность</dt>
               <dd>{summary.percent}%</dd>
             </div>
-            <div>
+            {!practice && <div>
               <dt>XP за попытку</dt>
               <dd>+{state.xpAwarded}</dd>
-            </div>
+            </div>}
           </dl>
           <p className="lesson-note">
-            {state.persisted
+            {practice ? "Результат доступен до обновления страницы или выхода из практики." : state.persisted
               ? "XP начислен за первое полное завершение темы. Повторные прохождения и повтор ошибок — 0 XP. Результат сохранён."
               : "10 XP за правильный ответ в полном уроке. Повторение ошибок — 0 XP. Демонстрационная попытка доступна до обновления страницы."}
           </p>
@@ -203,6 +207,9 @@ export function Lesson({
                   <p>{entry.feedback.explanation}</p>
                   {state.persisted && state.attemptId && (
                     <a className="button button-outline" target="_blank" rel="noopener noreferrer" href={`/api/attempts/${state.attemptId}/sources/${encodeURIComponent(entry.question.id)}`}>Открыть в конспекте ↗</a>
+                  )}
+                  {practice && (
+                    <a className="button button-outline" target="_blank" rel="noopener noreferrer" href={`${practice.pdfHref}?page=${entry.feedback.source.pageStart}`}>Открыть в конспекте · стр. {entry.feedback.source.pageStart} ↗</a>
                   )}
                 </article>
               ))}
@@ -226,7 +233,7 @@ export function Lesson({
               Пройти заново
             </button>
             <Link className="button button-secondary" href={backUrl}>
-              К карте тем
+              {practice ? "К личному курсу" : "К карте тем"}
             </Link>
           </div>
         </section>
@@ -353,6 +360,9 @@ export function Lesson({
                 {state.persisted && state.attemptId && (
                   <a className="button button-outline" target="_blank" rel="noopener noreferrer" href={`/api/attempts/${state.attemptId}/sources/${encodeURIComponent(question.id)}`}>Открыть в конспекте · стр. {feedback.source.pageStart} ↗</a>
                 )}
+                {practice && (
+                  <a className="button button-outline" target="_blank" rel="noopener noreferrer" href={`${practice.pdfHref}?page=${feedback.source.pageStart}`}>Открыть в конспекте · стр. {feedback.source.pageStart} ↗</a>
+                )}
                 <details className="source-quote">
                   <summary>
                     Учебный фрагмент · страницы {feedback.source.pageStart}
@@ -362,7 +372,7 @@ export function Lesson({
                   </summary>
                   <blockquote>{feedback.source.quote}</blockquote>
                   <p className="lesson-note">
-                    {state.persisted
+                    {practice ? "Расшифровка личного конспекта." : state.persisted
                       ? "Фрагмент исходного конспекта."
                       : "Вручную подготовленный пример конспекта."}
                   </p>
@@ -380,7 +390,7 @@ export function Lesson({
             )}
           </section>
           <p className="lesson-note">
-            {state.persisted
+            {practice ? "Попытка доступна до обновления страницы или выхода из практики." : state.persisted
               ? "После проверки ответа урок сохраняется автоматически. Можно вернуться к нему позже."
               : "Демонстрационная попытка сбросится при обновлении страницы или выходе из урока."}
           </p>

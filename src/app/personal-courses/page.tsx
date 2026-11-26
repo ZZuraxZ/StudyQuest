@@ -55,7 +55,7 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
         </form>
       )}
       {courses.map(course => (
-        <section className="personal-course" key={course.id}>
+        <section className="personal-course" id={`course-${course.id}`} key={course.id}>
           <h2>{course.title}</h2>
           {course.pdfStatusUnavailable ? <p>Статус конспекта временно недоступен.</p> : course.hasPdf ? (
             <a className="button button-outline" href={`/personal-courses/${course.id}/pdf`}>Скачать конспект</a>

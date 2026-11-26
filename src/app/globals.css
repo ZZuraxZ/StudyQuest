@@ -1092,6 +1092,7 @@ h3 {
   font-size: 0.875rem;
   color: var(--muted);
 }
+.result-stats.practice-result-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .result-stats dd {
   font-size: 1.6rem;
   font-weight: 500;
@@ -1258,6 +1259,9 @@ h3 {
 .generation-preview { border-top: 1px solid var(--line); padding-top: 24px; }
 .generation-preview-heading { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
 .generation-preview-heading h4 { margin: 0; font-size: 1.375rem; font-weight: 600; }
+.generation-preview-heading > div { display: grid; gap: 4px; }
+.generation-preview-heading > .button { align-self: center; }
+.personal-course { scroll-margin-top: 24px; }
 .generation-preview-heading span, .generation-source figcaption, .generation-question-list summary > span {
   color: var(--muted);
   font-size: .875rem;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { parseQuestion, type Question } from "@/lib/learning/questions";
 import type { Topic } from "@/lib/learning/topic-structure";
 
@@ -111,10 +112,15 @@ export function TopicGeneration({ courseId, topics }: { courseId: string; topics
       {questions.length > 0 && (
         <section className="generation-preview" aria-label="Черновик заданий">
           <header className="generation-preview-heading">
-            <h4>Черновик заданий</h4>
-            <span>{questions.length} заданий</span>
+            <div>
+              <h4>Практика по теме</h4>
+              <span>{questions.length} заданий по конспекту</span>
+            </div>
+            <Link className="button button-lime" href={`/personal-courses/${courseId}/practice/${topic}`} prefetch={false}>
+              Начать практику
+            </Link>
           </header>
-          <p>Сверьте ответы и формулы с конспектом.</p>
+          <p>Черновик для сверки ответов и формул с конспектом.</p>
           <ol className="generation-question-list">
             {questions.map((question, index) => (
               <li key={question.id}>

@@ -18,10 +18,14 @@ async function openCourse({ params }: Context) {
   };
 }
 
-export async function GET(_request: Request, context: Context) {
+export async function GET(request: Request, context: Context) {
   const course = await openCourse(context);
   if (!course) return notAvailable();
-  const signed = await course.bucket.createSignedUrl(course.path, 60, { download: "notes.pdf" });
+  const page = new URL(request.url).searchParams.get("page");
+  if (page !== null && (!/^[1-9][0-9]{0,2}$/u.test(page) || Number(page) > 300)) return notAvailable();
+  const signed = await course.bucket.createSignedUrl(course.path, 60, page === null ? { download: "notes.pdf" } : undefined);
   if (signed.error) return notAvailable();
-  return new Response(null, { status: 303, headers: { ...privateHeaders, Location: signed.data.signedUrl } });
+  const location = new URL(signed.data.signedUrl);
+  if (page !== null) location.hash = `page=${page}`;
+  return new Response(null, { status: 303, headers: { ...privateHeaders, Location: location.href } });
 }
