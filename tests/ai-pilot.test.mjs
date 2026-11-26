@@ -74,7 +74,8 @@ test('BasisWeb adapter checks endpoint and posts bounded requests without sendin
     assert.equal(body.model, 'claude-sonnet-5.5');
     assert.equal(body.max_tokens, 4096);
     assert.deepEqual(JSON.parse(body.messages[1].content), source);
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(response()) } }] });
+    const fence = String.fromCharCode(96).repeat(3);
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: fence + 'json\n' + JSON.stringify(response()) + '\n' + fence } }] });
   });
   assert.equal((await provider(source)).questions.length, 10);
   assert.throws(() => basisWebProvider('https://api.basisweb.ru.example.com/v1/chat/completions', 'fake'));

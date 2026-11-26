@@ -74,7 +74,14 @@ export async function generateDraft(
     await rmdir(directory);
     throw new Error('pilot_quota_exhausted');
   }
-  const questions = validateGeneration(await provider(source), source, runId, topicId);
+  const raw = await provider(source);
+  let questions;
+  try {
+    questions = validateGeneration(raw, source, runId, topicId);
+  } catch (error) {
+    await atomicJson(join(directory, 'rejected.json'), { ...metadata, sourceHash, status: 'rejected', response: raw });
+    throw error;
+  }
   await atomicJson(path, { ...metadata, sourceHash, status: 'needs_review', questions });
   return { path, reused: false };
 }
@@ -92,9 +99,19 @@ async function main() {
   console.log(JSON.stringify(await generateDraft(input, provider, resolve('.local/ai-pilot'), Number(process.env.BASISWEB_PILOT_MAX_CALLS))));
 }
 
+const publicErrorCodes = new Set([
+  'usage', 'pilot_disabled', 'invalid_provider_config', 'invalid_call_limit', 'pilot_quota_exhausted',
+  'generation_source_changed', 'invalid_request', 'invalid_snapshot', 'unknown_topic', 'invalid_source_pages',
+  'invalid_source_page', 'source_too_large', 'local_input_too_large', 'invalid_object', 'invalid_provider_response',
+  'provider_response_too_large', 'output_token_limit', 'incomplete_generation', 'invalid_model_json',
+  'invalid_question_count', 'source_mismatch', 'duplicate_prompt', 'invalid_question_mix',
+]);
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  main().catch(() => {
-    console.error('AI pilot failed. Check command, confirmed topic, reviewed input, generation number and pilot settings.');
+  main().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : '';
+    const code = publicErrorCodes.has(message) || /^provider_http_[1-5]\d\d$/u.test(message) ? message : 'pilot_failed';
+    console.error(`AI pilot failed (${code}).`);
     process.exitCode = 1;
   });
 }

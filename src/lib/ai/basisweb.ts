@@ -18,7 +18,7 @@ export function basisWebProvider(endpoint: string, apiKey: string, request = fet
     });
     if (!response.ok || !response.body) {
       await response.body?.cancel();
-      throw new Error('provider_request_failed');
+      throw new Error(`provider_http_${response.status}`);
     }
     const reader = response.body.getReader();
     const chunks: Uint8Array[] = [];
@@ -35,11 +35,23 @@ export function basisWebProvider(endpoint: string, apiKey: string, request = fet
       await reader.cancel();
       reader.releaseLock();
     }
-    const payload = record(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    let payload: Record<string, unknown>;
+    try {
+      payload = record(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    } catch {
+      throw new Error('invalid_provider_response');
+    }
     if (!Array.isArray(payload.choices) || payload.choices.length !== 1) throw new Error('invalid_provider_response');
     const choice = record(payload.choices[0]);
     const { content } = record(choice.message);
+    if (choice.finish_reason === 'length') throw new Error('output_token_limit');
     if (choice.finish_reason !== 'stop' || typeof content !== 'string') throw new Error('incomplete_generation');
-    return JSON.parse(content) as unknown;
+    const text = content.trim();
+    const fenced = /^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/iu.exec(text);
+    try {
+      return JSON.parse(fenced?.[1] ?? text) as unknown;
+    } catch {
+      throw new Error('invalid_model_json');
+    }
   };
 }

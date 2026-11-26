@@ -1,6 +1,6 @@
 import { parseQuestion, type Question } from '../learning/questions.ts';
 
-export const PROMPT_VERSION = 'studyquest-pilot-v1';
+export const PROMPT_VERSION = 'studyquest-pilot-v2';
 export type SourcePage = { page: number; text: string };
 export type LessonSource = { title: string; pages: SourcePage[] };
 
@@ -36,7 +36,8 @@ export function buildMessages(source: LessonSource) {
       'Состав: 4 single_choice, 2 multiple_choice, 2 true_false, 2 fill_blank.',
       'Для каждого: type, prompt, explanation, difficulty (easy/medium/hard), correctAnswer,',
       'source: {pageStart, pageEnd, quote}. Оба номера относятся к одной переданной странице.',
-      'quote — дословная цитата не короче 12 символов, подтверждающая ответ.',
+      'quote — один непрерывный фрагмент страницы от 12 символов. Копируй его дословно, сохраняя порядок формул и пунктуацию.',
+      'Выбирай фрагмент, который подтверждает все верные варианты. Указывай условия применимости формул.',
       'Для выбора добавь options: [{id,text}]. Ответы: ID, массив ID, boolean или массив допустимых строк соответственно.',
       'Если материала недостаточно, верни {"questions":[]}. Не придумывай цитаты или сведения.',
     ].join(' ') },
