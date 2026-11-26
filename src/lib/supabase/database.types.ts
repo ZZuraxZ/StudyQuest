@@ -14,6 +14,12 @@ export type Database = {
   };
   public: {
     Tables: {
+      personal_courses: {
+        Row: { id: string; owner_id: string; title: string; slot: number; created_at: string };
+        Insert: { title: string; slot: number };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       attempt_answers: {
         Row: {
           answer: Json;
@@ -300,6 +306,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      has_personal_course_pilot_access: { Args: never; Returns: boolean };
       advance_lesson: {
         Args: { p_attempt_id: string; p_question_id: string };
         Returns: Json;
