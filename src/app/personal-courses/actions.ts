@@ -6,12 +6,48 @@ import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
+import { createClient } from "@supabase/supabase-js";
 import { COURSE_LIMIT, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
 import { canProcessPersonalPdf } from "@/lib/personal-courses/processing";
-import { isUuid } from "@/lib/learning/lesson-state";
+import { isAnswer, isUuid } from "@/lib/learning/lesson-state";
+import { checkLessonAnswer } from "@/lib/learning/lesson";
+import { parseQuestion } from "@/lib/learning/questions";
+import { latestPersonalDraft } from "@/lib/personal-courses/ai-pipeline";
+import { getSupabaseConfig } from "@/lib/supabase/config";
+import type { Database } from "@/lib/supabase/database.types";
 import { parsePersonalTopics } from "@/lib/personal-courses/topic-editor";
 
 const run = promisify(execFile);
+
+export async function completePersonalTopic(courseId: string, topic: number, generation: number, answers: unknown) {
+  const pilot = await getPersonalPilot();
+  if (!pilot || !isUuid(courseId) || !Number.isSafeInteger(topic) || topic < 1 || topic > 300) notFound();
+  if (!Number.isSafeInteger(generation) || !Array.isArray(answers) || answers.length !== 10 ||
+      !answers.every(answer => isAnswer(answer) && JSON.stringify(answer).length <= 8192)) {
+    throw new Error("Invalid personal topic answers");
+  }
+  const review = await pilot.client.from("personal_pdf_reviews")
+    .select("course_id, status, source_sha256, page_count, flagged_pages, confirmed_topics")
+    .eq("course_id", courseId).maybeSingle();
+  if (review.error || !review.data) notFound();
+  const draft = await latestPersonalDraft(review.data, topic);
+  if (!draft || draft.generation !== generation) throw new Error("Personal topic generation changed");
+  const checked = draft.questions.map((question, index) => checkLessonAnswer(parseQuestion(question), answers[index]));
+  if (checked.some(answer => answer.status === "invalid")) throw new Error("Invalid personal topic answers");
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!key) throw new Error("Personal progress unavailable");
+  const client = createClient<Database>(getSupabaseConfig().url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const saved = await client.rpc("record_personal_topic_completion", {
+    p_course_id: courseId, p_owner_id: pilot.user.id, p_topic: topic,
+    p_correct: checked.filter(answer => answer.status === "correct").length,
+  });
+  if (saved.error) throw new Error("Could not save personal progress");
+  revalidatePath("/personal-courses");
+  revalidatePath("/");
+  return saved.data;
+}
 
 export async function processPersonalPdf(_state: { error: string }, form: FormData) {
   const pilot = await getPersonalPilot();

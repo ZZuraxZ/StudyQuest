@@ -3,17 +3,20 @@ import type { ReactNode } from "react";
 import { getCourses, getIsAdmin } from "@/lib/catalog";
 import { getAppMode } from "@/lib/supabase/config";
 import { signOut } from "@/app/login/actions";
+import { getPersonalPilot } from "@/lib/personal-courses/pilot";
 
 export async function AppShell({
   children,
   courseId,
+  personal = false,
 }: {
   children: ReactNode;
   courseId?: string;
+  personal?: boolean;
 }) {
-  const courses = await getCourses();
+  const [courses, admin, personalPilot] = await Promise.all([getCourses(), getIsAdmin(), getPersonalPilot()]);
   const demo = getAppMode() === "demo";
-  const admin = await getIsAdmin();
+  const home = !courseId && !personal;
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main">
@@ -28,13 +31,20 @@ export async function AppShell({
         </Link>
         <nav aria-label="Основная навигация">
           <Link
-            className={`nav-home ${courseId ? "" : "selected"}`}
+            className={`nav-home ${home ? "selected" : ""}`}
             href="/"
-            aria-current={courseId ? undefined : "page"}
+            aria-current={home ? "page" : undefined}
           >
             Мои предметы
           </Link>
           <p className="nav-label">Библиотека</p>
+          {personalPilot && (
+            <Link className={`nav-course nav-personal ${personal ? "selected" : ""}`}
+              href="/personal-courses" aria-current={personal ? "page" : undefined}>
+              <span className="nav-symbol" aria-hidden="true">+</span>
+              Личные курсы
+            </Link>
+          )}
           {courses.map((course) => (
             <Link
               className={`nav-course ${courseId === course.id ? "selected" : ""}`}

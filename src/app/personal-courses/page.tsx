@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import { Progress } from "@/components/progress";
 import { COURSE_LIMIT, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
 import { validateTopics } from "@/lib/learning/topic-structure";
 import { formatPersonalTopics } from "@/lib/personal-courses/topic-editor";
@@ -29,8 +29,12 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
   const generationEnabled = process.env.STUDYQUEST_PERSONAL_AI_API === "true" && process.env.BASISWEB_PILOT_APPROVED === "true";
   const { status } = await searchParams;
   const message = typeof status === "string" ? statusMessages.get(status) : undefined;
-  const result = await pilot.client.from("personal_courses").select("id, title").eq("owner_id", pilot.user.id).order("slot");
+  const [result, progress] = await Promise.all([
+    pilot.client.from("personal_courses").select("id, title").eq("owner_id", pilot.user.id).order("slot"),
+    pilot.client.from("personal_topic_progress").select("course_id, topic, xp_awarded"),
+  ]);
   if (result.error) throw new Error("Не удалось загрузить личные курсы");
+  if (progress.error) throw new Error("Не удалось загрузить прогресс личных курсов");
   const reviews = await pilot.client.from("personal_pdf_reviews")
     .select("course_id, status, page_count, flagged_pages, draft_topics, confirmed_topics");
   if (reviews.error) throw new Error("Не удалось загрузить статус обработки PDF");
@@ -40,13 +44,25 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
   const courses = await Promise.all(result.data.map(async course => {
     const path = personalPdfPath(pilot.user.id, course.id);
     const pdf = await bucket.exists(path).catch(() => null);
-    return { ...course, path, hasPdf: pdf?.data === true, pdfStatusUnavailable: pdf === null, review: reviewsByCourse.get(course.id) };
+    const review = reviewsByCourse.get(course.id);
+    const topics = review?.status === "confirmed" && review.page_count
+      ? validateTopics(review.confirmed_topics, review.page_count) : [];
+    const completed = progress.data.filter(item => item.course_id === course.id);
+    const hasPdf = pdf?.data === true;
+    const status = topics.length > 0 && completed.length === topics.length ? "Завершён"
+      : completed.length > 0 ? "В процессе"
+      : topics.length > 0 ? "Темы подтверждены"
+      : review?.status === "needs_review" ? "Темы на проверке"
+      : review?.status === "failed" ? "Ошибка обработки"
+      : pdf === null ? "Статус PDF недоступен"
+      : hasPdf ? "Ожидает обработки" : "Ожидает конспект";
+    return { ...course, path, hasPdf, pdfStatusUnavailable: pdf === null, review, topics, completed, status };
   }));
 
   return (
-    <AppShell>
+    <AppShell personal>
       <div className="page-heading personal-course-heading">
-        <Link className="back-link" href="/">К общему каталогу</Link>
+        <p className="eyebrow">Библиотека</p>
         <h1>Личные курсы</h1>
         <p className="lead">В пилоте доступно до пяти курсов и один PDF до {MAX_PERSONAL_PDF_MIB} МиБ на курс.</p>
       </div>
@@ -59,7 +75,16 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
       )}
       {courses.map(course => (
         <section className="personal-course" id={`course-${course.id}`} key={course.id}>
-          <h2>{course.title}</h2>
+          <header className="personal-course-card-header">
+            <h2>{course.title}</h2>
+            <span className="demo-label">{course.status}</span>
+          </header>
+          <div className="personal-course-progress">
+            <p><strong>{course.completed.reduce((total, item) => total + item.xp_awarded, 0)} XP</strong>
+              {course.topics.length > 0 && <span>{course.completed.length} из {course.topics.length} тем завершено</span>}
+            </p>
+            {course.topics.length > 0 && <Progress value={Math.round(100 * course.completed.length / course.topics.length)} label={`Прогресс курса «${course.title}»`} />}
+          </div>
           {course.pdfStatusUnavailable ? <p>Статус конспекта временно недоступен.</p> : course.hasPdf ? (
             <a className="button button-outline" href={`/personal-courses/${course.id}/pdf`}>Скачать конспект</a>
           ) : (
@@ -80,10 +105,10 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
             <>
               <h3 className="personal-course-topics-heading">Подтверждённые темы</h3>
               {generationEnabled ? (
-                <TopicGeneration courseId={course.id} topics={validateTopics(course.review.confirmed_topics, course.review.page_count)} />
+                <TopicGeneration courseId={course.id} topics={course.topics} completed={course.completed.map(item => item.topic)} />
               ) : <ol>
-                {validateTopics(course.review.confirmed_topics, course.review.page_count).map(topic => (
-                  <li key={topic.firstPage}>{topic.title} · PDF {topic.firstPage}{topic.lastPage !== topic.firstPage && `–${topic.lastPage}`}</li>
+                {course.topics.map((topic, index) => (
+                  <li key={topic.firstPage}>{topic.title} · PDF {topic.firstPage}{topic.lastPage !== topic.firstPage && `–${topic.lastPage}`} · {course.completed.some(item => item.topic === index + 1) ? "Пройдена" : "Не пройдена"}</li>
                 ))}
               </ol>}
               {!generationEnabled && course.review.flagged_pages.length > 0 && (

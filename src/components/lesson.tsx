@@ -11,6 +11,7 @@ import {
 import { checkLessonAnswer, type LessonFeedback } from "@/lib/learning/lesson";
 import type { Question } from "@/lib/learning/questions";
 import { Progress } from "@/components/progress";
+import { completePersonalTopic } from "@/app/personal-courses/actions";
 import { summarizeLesson } from "@/lib/learning/lesson-summary";
 import {
   advanceDemo,
@@ -35,7 +36,12 @@ export function Lesson({
 }: {
   initialState: LessonState;
   title: string;
-  practice?: { questions: Question[]; backHref: string; pdfHref: string };
+  practice?: {
+    questions: Question[];
+    backHref: string;
+    pdfHref: string;
+    completion?: { courseId: string; topic: number; generation: number };
+  };
 }) {
   const [state, setState] = useState(initialState);
   const [draft, setDraft] = useState<Answer>();
@@ -119,11 +125,17 @@ export function Lesson({
 
   function next() {
     if (!feedback) return;
-    void run(async () =>
-      state.attemptId
-        ? advanceAttempt(state.attemptId, question.id)
-        : advanceDemo(state),
-    );
+    void run(async () => {
+      if (state.attemptId) return advanceAttempt(state.attemptId, question.id);
+      const nextState = advanceDemo(state);
+      const completion = practice?.completion;
+      if (completion && nextState.finished && !state.isReview) {
+        const xpAwarded = await completePersonalTopic(completion.courseId, completion.topic,
+          completion.generation, state.entries.map(entry => entry.answer));
+        return { ...nextState, xpAwarded };
+      }
+      return nextState;
+    });
   }
 
   function restart(review: boolean) {
@@ -160,7 +172,7 @@ export function Lesson({
         </p>
       )}
       {finished ? (
-        <section className="lesson-result">
+        <section className="lesson-result lesson-step-enter">
           <span className="result-check" aria-hidden="true">
             ✓
           </span>
@@ -173,7 +185,7 @@ export function Lesson({
               ? practice ? "Все ответы верны." : "Все ответы верны. Отличная работа!"
               : "Ошибки помогают понять, к чему стоит вернуться."}
           </p>
-          <dl className={practice ? "result-stats practice-result-stats" : "result-stats"}>
+          <dl className={practice && !practice.completion ? "result-stats practice-result-stats" : "result-stats"}>
             <div>
               <dt>Верных ответов</dt>
               <dd>
@@ -184,13 +196,14 @@ export function Lesson({
               <dt>Успешность</dt>
               <dd>{summary.percent}%</dd>
             </div>
-            {!practice && <div>
+            {(!practice || practice.completion) && <div>
               <dt>XP за попытку</dt>
               <dd>+{state.xpAwarded}</dd>
             </div>}
           </dl>
           <p className="lesson-note">
-            {practice ? "Результат доступен до обновления страницы или выхода из практики." : state.persisted
+            {practice?.completion ? "Прогресс сохранён. XP начисляется за первое полное прохождение темы."
+              : practice ? "Результат доступен до обновления страницы или выхода из практики." : state.persisted
               ? "XP начислен за первое полное завершение темы. Повторные прохождения и повтор ошибок — 0 XP. Результат сохранён."
               : "10 XP за правильный ответ в полном уроке. Повторение ошибок — 0 XP. Демонстрационная попытка доступна до обновления страницы."}
           </p>
@@ -251,7 +264,7 @@ export function Lesson({
               label="Прогресс урока"
             />
           </div>
-          <section className="question-card" aria-labelledby="question-title">
+          <section key={question.id} className="question-card lesson-step-enter" aria-labelledby="question-title">
             <p className="eyebrow">{instructions[question.type]}</p>
             <h1 id="question-title" ref={heading} tabIndex={-1}>
               {question.prompt}
@@ -390,7 +403,8 @@ export function Lesson({
             )}
           </section>
           <p className="lesson-note">
-            {practice ? "Попытка доступна до обновления страницы или выхода из практики." : state.persisted
+            {practice?.completion ? "XP и лучший результат сохраняются после завершения темы."
+              : practice ? "Попытка доступна до обновления страницы или выхода из практики." : state.persisted
               ? "После проверки ответа урок сохраняется автоматически. Можно вернуться к нему позже."
               : "Демонстрационная попытка сбросится при обновлении страницы или выходе из урока."}
           </p>

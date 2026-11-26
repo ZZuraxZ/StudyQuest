@@ -26,7 +26,7 @@ function readQuestions(value: unknown) {
   return value.map(parseQuestion);
 }
 
-export function TopicGeneration({ courseId, topics }: { courseId: string; topics: Topic[] }) {
+export function TopicGeneration({ courseId, topics, completed }: { courseId: string; topics: Topic[]; completed: number[] }) {
   const endpoint = `/api/personal-courses/${courseId}/generate`;
   const [topic, setTopic] = useState(1);
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -92,7 +92,7 @@ export function TopicGeneration({ courseId, topics }: { courseId: string; topics
           }}>
             {topics.map((item, index) => (
               <option key={item.firstPage} value={index + 1}>
-                {item.title} · PDF {item.firstPage}{item.lastPage !== item.firstPage && `–${item.lastPage}`}
+                {item.title} · PDF {item.firstPage}{item.lastPage !== item.firstPage && `–${item.lastPage}`}{completed.includes(index + 1) ? " · Пройдена" : ""}
               </option>
             ))}
           </select>
@@ -114,7 +114,7 @@ export function TopicGeneration({ courseId, topics }: { courseId: string; topics
           <header className="generation-preview-heading">
             <div>
               <h4>Практика по теме</h4>
-              <span>{questions.length} заданий по конспекту</span>
+              <span>{questions.length} заданий по конспекту{completed.includes(topic) ? " · Тема пройдена" : ""}</span>
             </div>
             <Link className="button button-lime" href={`/personal-courses/${courseId}/practice/${topic}`} prefetch={false}>
               Начать практику

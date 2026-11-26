@@ -14,6 +14,12 @@ export type Database = {
   };
   public: {
     Tables: {
+      personal_topic_progress: {
+        Row: { course_id: string; topic: number; best_correct: number; xp_awarded: number };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       personal_courses: {
         Row: { id: string; owner_id: string; title: string; slot: number; created_at: string };
         Insert: { title: string; slot: number };
@@ -318,6 +324,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      record_personal_topic_completion: {
+        Args: { p_course_id: string; p_owner_id: string; p_topic: number; p_correct: number };
+        Returns: number;
+      };
       has_personal_course_pilot_access: { Args: never; Returns: boolean };
       confirm_personal_pdf_topics: {
         Args: { p_course_id: string; p_topics: Json; p_acknowledge_text_issues: boolean };

@@ -3,13 +3,11 @@ import { AppShell } from "@/components/app-shell";
 import { CourseLibrary } from "@/components/course-library";
 import { getCourses, getMyProgress } from "@/lib/catalog";
 import { getAppMode } from "@/lib/supabase/config";
-import { getPersonalPilot } from "@/lib/personal-courses/pilot";
 
 export default async function HomePage() {
-  const [courses, progress, personalPilot] = await Promise.all([
+  const [courses, progress] = await Promise.all([
     getCourses(),
     getMyProgress(),
-    getPersonalPilot(),
   ]);
   const demo = getAppMode() === "demo";
   const completedTopics = courses.reduce(
@@ -46,7 +44,6 @@ export default async function HomePage() {
         <p className="lead">
           Выбери предмет, повтори материал и проверь себя в коротком уроке
         </p>
-        {personalPilot && <Link className="button button-outline" href="/personal-courses">Личные курсы</Link>}
       </div>
       {totalTopics > 0 && (
         <div className={`overview-grid ${topic ? "" : "stats-only"}`}>

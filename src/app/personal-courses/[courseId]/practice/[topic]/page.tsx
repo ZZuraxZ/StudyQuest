@@ -38,6 +38,7 @@ export default async function PersonalPracticePage({ params }: {
         questions,
         backHref: `/personal-courses#course-${courseId}`,
         pdfHref: `/personal-courses/${courseId}/pdf`,
+        completion: process.env.SUPABASE_SECRET_KEY ? { courseId, topic: position, generation: draft.generation } : undefined,
       }}
     />
   );
