@@ -1287,6 +1287,7 @@ h3 {
 @media (prefers-reduced-motion: no-preference) {
   html:has(.personal-course:target) { scroll-behavior: smooth; }
   .lesson-step-enter { animation: lesson-step-in 220ms cubic-bezier(.2, .75, .25, 1) both; }
+  .tag-progress-card { animation: lesson-step-in 220ms ease-out both; }
   .personal-course[open] > .personal-note-body,
   .generation-draft[open] > .generation-question-list { animation: lesson-step-in 180ms ease-out both; }
   .personal-note-chevron { transition: transform 150ms ease-out; }

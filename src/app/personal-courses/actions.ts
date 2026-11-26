@@ -143,6 +143,7 @@ export async function confirmPersonalTopics(_state: { error: string }, form: For
   if (result.error || result.data !== true) return { error: "Темы не удалось подтвердить. Обновите страницу и проверьте их статус." };
   const course = (await getPersonalNotes()).find(note => note.id === courseId);
   revalidatePath("/library");
+  revalidatePath("/");
   const tag = course ? `&tag=${encodeURIComponent(course.tag)}` : "";
   redirect(`/library?status=topics-confirmed${tag}#course-${courseId}`);
 }
