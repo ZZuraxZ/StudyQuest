@@ -31,13 +31,13 @@ export async function createAiReview(inputPath: string, draftPath: string, root 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const [input, draft, extra] = process.argv.slice(2);
+  const [input, draft, personalQueue, extra] = process.argv.slice(2);
   if (!input || !draft || extra) {
-    console.error('Usage: node scripts/ai-review.ts input.json draft.json');
+    console.error('Usage: node scripts/ai-review.ts input.json draft.json [queue-root]');
     process.exitCode = 1;
   } else {
     try {
-      const { html, ...summary } = await createAiReview(input, draft);
+      const { html, ...summary } = await createAiReview(input, draft, personalQueue ? resolve(personalQueue) : QUEUE_ROOT);
       await mkdir(dirname(summary.path), { recursive: true, mode: 0o700 });
       try {
         await writeFile(summary.path, html, { flag: 'wx', mode: 0o600 });

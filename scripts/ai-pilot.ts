@@ -87,9 +87,9 @@ export async function generateDraft(
 }
 
 async function main() {
-  const [mode, inputFile, extra] = process.argv.slice(2);
+  const [mode, inputFile, personalQueue, extra] = process.argv.slice(2);
   if (extra || !inputFile || !['prepare', 'generate'].includes(mode)) throw new Error('usage');
-  const input = await confirmedSource(resolve(inputFile));
+  const input = await confirmedSource(resolve(inputFile), personalQueue ? resolve(personalQueue) : QUEUE_ROOT);
   if (mode === 'prepare') {
     console.log(JSON.stringify({ topic: input.topic, generation: input.generation, pages: input.source.pages.map(page => page.page), outputTokenLimit: OUTPUT_TOKENS }));
     return;

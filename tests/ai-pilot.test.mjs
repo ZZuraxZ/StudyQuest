@@ -8,6 +8,7 @@ import { confirmedSource, generateDraft } from '../scripts/ai-pilot.ts';
 import { basisWebProvider } from '../src/lib/ai/basisweb.ts';
 import { validateGeneration, validateModelGeneration } from '../src/lib/ai/generation.ts';
 import { createAiReview } from '../scripts/ai-review.ts';
+import { preparePersonalAiInput } from '../scripts/personal-ai-prepare.ts';
 
 const quote = 'Последовательность называется возрастающей';
 const source = { title: 'Последовательности', pages: [{ page: 2, text: `${quote}, если каждый следующий член больше предыдущего.` }] };
@@ -26,6 +27,39 @@ const modelResponse = (startFragmentId = 'p2-f1', endFragmentId = startFragmentI
     correctAnswer: { single_choice: '0', multiple_choice: [0, '1'], true_false: true, fill_blank: ['возрастающая'] }[question.type],
     source: { startFragmentId, endFragmentId },
   })),
+});
+
+test('personal transcript is bound to the course, original PDF and confirmed topic', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'studyquest-personal-ai-'));
+  try {
+    const courseId = 'fad06860-ac4a-4701-9423-55c7748e50d1';
+    const pdf = '%PDF-1.4\n%%EOF';
+    const sourceSha256 = createHash('sha256').update(pdf).digest('hex');
+    const directory = join(root, courseId, 'queue', sourceSha256);
+    await mkdir(directory, { recursive: true });
+    const original = join(directory, 'original.pdf');
+    await writeFile(original, pdf);
+    const review = {
+      course_id: courseId, source_sha256: sourceSha256, status: 'confirmed', page_count: 2,
+      confirmed_topics: [
+        { title: 'Введение', firstPage: 1, lastPage: 1 },
+        { title: source.title, firstPage: 2, lastPage: 2 },
+      ],
+    };
+    const transcript = { courseId, sourceSha256, topic: 2, generation: 1, pages: source.pages };
+    const prepared = await preparePersonalAiInput(transcript, review, root);
+    assert.deepEqual(await confirmedSource(prepared.inputPath, prepared.queueRoot), {
+      documentId: sourceSha256, revision: prepared.revision, topic: 2, generation: 1, source,
+    });
+    assert.deepEqual(await preparePersonalAiInput(transcript, review, root), prepared);
+    await assert.rejects(preparePersonalAiInput(transcript, { ...review, status: 'needs_review' }, root), /personal_topics_not_confirmed/);
+    await assert.rejects(preparePersonalAiInput(transcript, { ...review, course_id: 'another-course' }, root), /transcript_source_mismatch/);
+    await assert.rejects(preparePersonalAiInput({ ...transcript, topic: 1 }, review, root), /invalid_source_page/);
+    await writeFile(original, pdf.replace('1.4', '1.7'));
+    await assert.rejects(preparePersonalAiInput(transcript, review, root), /original_hash_mismatch/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('model positions become server IDs and invalid or ambiguous answers are rejected', () => {
