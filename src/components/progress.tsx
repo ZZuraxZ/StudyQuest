@@ -1,6 +1,6 @@
 export function Progress({ value, label }: { value: number; label: string }) {
   return (
-    <div
+    <span
       className="progress"
       role="progressbar"
       aria-label={label}
@@ -9,6 +9,6 @@ export function Progress({ value, label }: { value: number; label: string }) {
       aria-valuenow={value}
     >
       <span style={{ width: `${value}%` }} />
-    </div>
+    </span>
   );
 }

@@ -21,8 +21,8 @@ export type Database = {
         Relationships: [];
       };
       personal_courses: {
-        Row: { id: string; owner_id: string; title: string; slot: number; created_at: string };
-        Insert: { title: string; slot: number };
+        Row: { id: string; owner_id: string; title: string; tag: string; slot: number; created_at: string };
+        Insert: { title: string; tag?: string; slot: number };
         Update: Record<string, never>;
         Relationships: [];
       };

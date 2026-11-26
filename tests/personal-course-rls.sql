@@ -1,4 +1,4 @@
--- Run after the personal-course pilot and upload-limit migrations. All fixtures are rolled back.
+-- Run after the personal-course pilot, upload-limit and tag migrations. All fixtures are rolled back.
 begin;
 do $$ begin
   if (select file_size_limit from storage.buckets where id='studyquest-personal-notes') is distinct from 52428800 then
@@ -25,7 +25,16 @@ begin
   if not public.has_personal_course_pilot_access() or (select count(*) from public.personal_courses)<>1 then
     raise exception 'First owner cannot read only their own course';
   end if;
-  insert into public.personal_courses(title,slot) values ('Allowed',2);
+  insert into public.personal_courses(title,slot,tag) values ('Allowed',2,'Алгебра');
+  if not exists (select 1 from public.personal_courses where slot=2 and tag='Алгебра') or
+     not exists (select 1 from public.personal_courses where slot=1 and tag='Без тега') then
+    raise exception 'Personal tag or existing-note default is missing';
+  end if;
+  begin
+    insert into public.personal_courses(title,slot,tag) values ('Invalid tag',3,' ');
+    raise exception 'Blank tag was accepted';
+  exception when check_violation then null;
+  end;
   begin
     insert into public.personal_courses(title,slot) values ('Duplicate slot',2);
     raise exception 'Duplicate slot was accepted';
@@ -72,6 +81,7 @@ begin
   perform set_config('request.jwt.claims','{"sub":"fad06860-ac4a-4701-9423-55c7748e50c2","role":"authenticated"}',true);
   insert into storage.objects(bucket_id,name) values ('studyquest-personal-notes',second_path);
   if (select count(*) from public.personal_courses)<>1 or
+     exists (select 1 from public.personal_courses where tag='Алгебра') or
      (select count(*) from storage.objects where bucket_id='studyquest-personal-notes')<>1 or
      exists (select 1 from storage.objects where name=first_path) then
     raise exception 'Owner isolation failed';

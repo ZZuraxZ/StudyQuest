@@ -15,3 +15,12 @@ export const getPersonalPilot = cache(async () => {
   if (access.error || access.data !== true) return null;
   return { client, user };
 });
+
+export const getPersonalNotes = cache(async () => {
+  const pilot = await getPersonalPilot();
+  if (!pilot) return [];
+  const result = await pilot.client.from("personal_courses").select("id, title, tag, slot")
+    .eq("owner_id", pilot.user.id).order("slot");
+  if (result.error) throw new Error("Не удалось загрузить библиотеку конспектов");
+  return result.data;
+});

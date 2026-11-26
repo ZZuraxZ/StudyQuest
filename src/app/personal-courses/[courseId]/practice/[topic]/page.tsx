@@ -16,7 +16,7 @@ export default async function PersonalPracticePage({ params }: {
   const pilot = await getPersonalPilot();
   if (!pilot) notFound();
 
-  const course = await pilot.client.from("personal_courses").select("id")
+  const course = await pilot.client.from("personal_courses").select("id, tag")
     .eq("id", courseId).eq("owner_id", pilot.user.id).maybeSingle();
   if (course.error || !course.data) notFound();
   const review = await pilot.client.from("personal_pdf_reviews")
@@ -36,7 +36,7 @@ export default async function PersonalPracticePage({ params }: {
       initialState={createDemoState(toLessonQuestions(questions))}
       practice={{
         questions,
-        backHref: `/personal-courses#course-${courseId}`,
+        backHref: `/library?tag=${encodeURIComponent(course.data.tag)}#course-${courseId}`,
         pdfHref: `/personal-courses/${courseId}/pdf`,
         completion: process.env.SUPABASE_SECRET_KEY ? { courseId, topic: position, generation: draft.generation } : undefined,
       }}

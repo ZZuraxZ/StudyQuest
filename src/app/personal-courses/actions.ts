@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
-import { COURSE_LIMIT, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
+import { COURSE_LIMIT, getPersonalNotes, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
 import { canProcessPersonalPdf } from "@/lib/personal-courses/processing";
 import { isAnswer, isUuid } from "@/lib/learning/lesson-state";
 import { checkLessonAnswer } from "@/lib/learning/lesson";
@@ -44,7 +44,7 @@ export async function completePersonalTopic(courseId: string, topic: number, gen
     p_correct: checked.filter(answer => answer.status === "correct").length,
   });
   if (saved.error) throw new Error("Could not save personal progress");
-  revalidatePath("/personal-courses");
+  revalidatePath("/library");
   revalidatePath("/");
   return saved.data;
 }
@@ -56,7 +56,7 @@ export async function processPersonalPdf(_state: { error: string }, form: FormDa
   if (!isUuid(courseId)) notFound();
   if (!canProcessPersonalPdf()) return { error: "Обработка на этом стенде недоступна." };
 
-  const course = await pilot.client.from("personal_courses").select("id")
+  const course = await pilot.client.from("personal_courses").select("id, tag")
     .eq("id", courseId).eq("owner_id", pilot.user.id).maybeSingle();
   if (course.error || !course.data) notFound();
   const pdf = await pilot.client.storage.from(PERSONAL_NOTES_BUCKET)
@@ -90,8 +90,8 @@ export async function processPersonalPdf(_state: { error: string }, form: FormDa
   } finally {
     await rmdir(lock);
   }
-  revalidatePath("/personal-courses");
-  redirect(`/personal-courses?status=pdf-processed#course-${courseId}`);
+  revalidatePath("/library");
+  redirect(`/library?status=pdf-processed&tag=${encodeURIComponent(course.data.tag)}#course-${courseId}`);
 }
 
 export async function createPersonalCourse(form: FormData) {
@@ -99,16 +99,20 @@ export async function createPersonalCourse(form: FormData) {
   if (!pilot) notFound();
   const rawTitle = form.get("title");
   const title = typeof rawTitle === "string" ? rawTitle.trim() : "";
-  if (!title || title.length > 120 || title.includes("\0")) redirect("/personal-courses?status=invalid-title");
+  if (!title || title.length > 120 || title.includes("\0")) redirect("/library?status=invalid-title");
+  const tagInput = form.get("tag");
+  const tag = (typeof tagInput === "string" ? tagInput.trim().normalize("NFC") : "") || "Без тега";
+  if (tag.length > 48 || /\p{Cc}/u.test(tag)) redirect("/library?status=invalid-tag");
 
-  const existing = await pilot.client.from("personal_courses").select("slot").eq("owner_id", pilot.user.id);
-  if (existing.error) redirect("/personal-courses?status=create-failed");
-  const used = new Set(existing.data.map(course => course.slot));
+  const existing = await getPersonalNotes();
+  const used = new Set(existing.map(course => course.slot));
   const slot = Array.from({ length: COURSE_LIMIT }, (_, index) => index + 1).find(index => !used.has(index));
-  if (!slot) redirect("/personal-courses?status=limit");
-  const created = await pilot.client.from("personal_courses").insert({ title, slot });
-  if (created.error) redirect("/personal-courses?status=create-failed");
-  redirect("/personal-courses?status=created");
+  if (!slot) redirect("/library?status=limit");
+  const chosenTag = existing.find(note => note.tag.toLocaleLowerCase("ru") === tag.toLocaleLowerCase("ru"))?.tag ?? tag;
+  const created = await pilot.client.from("personal_courses").insert({ title, slot, tag: chosenTag });
+  if (created.error) redirect("/library?status=create-failed");
+  revalidatePath("/", "layout");
+  redirect(`/library?status=created&tag=${encodeURIComponent(chosenTag)}`);
 }
 
 export async function confirmPersonalTopics(_state: { error: string }, form: FormData) {
@@ -137,5 +141,8 @@ export async function confirmPersonalTopics(_state: { error: string }, form: For
     p_acknowledge_text_issues: acknowledge,
   });
   if (result.error || result.data !== true) return { error: "Темы не удалось подтвердить. Обновите страницу и проверьте их статус." };
-  redirect("/personal-courses?status=topics-confirmed");
+  const course = (await getPersonalNotes()).find(note => note.id === courseId);
+  revalidatePath("/library");
+  const tag = course ? `&tag=${encodeURIComponent(course.tag)}` : "";
+  redirect(`/library?status=topics-confirmed${tag}#course-${courseId}`);
 }

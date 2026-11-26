@@ -120,7 +120,8 @@ export function TopicGeneration({ courseId, topics, completed }: { courseId: str
               Начать практику
             </Link>
           </header>
-          <p>Черновик для сверки ответов и формул с конспектом.</p>
+          <details className="generation-draft" key={topic}>
+          <summary>Черновик для сверки ответов и формул</summary>
           <ol className="generation-question-list">
             {questions.map((question, index) => (
               <li key={question.id}>
@@ -139,6 +140,7 @@ export function TopicGeneration({ courseId, topics, completed }: { courseId: str
               </li>
             ))}
           </ol>
+          </details>
         </section>
       )}
     </div>
