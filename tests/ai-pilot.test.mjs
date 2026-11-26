@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { confirmedSource, generateDraft } from '../scripts/ai-pilot.ts';
 import { basisWebProvider } from '../src/lib/ai/basisweb.ts';
 import { validateGeneration } from '../src/lib/ai/generation.ts';
+import { createAiReview } from '../scripts/ai-review.ts';
 
 const quote = 'Последовательность называется возрастающей';
 const source = { title: 'Последовательности', pages: [{ page: 2, text: `${quote}, если каждый следующий член больше предыдущего.` }] };
@@ -40,10 +41,13 @@ test('generation checks mix, unique questions, exact source and answer schema', 
 test('pilot verifies confirmed snapshot, caches drafts and enforces a concurrent request quota', async () => {
   const root = await mkdtemp(join(tmpdir(), 'studyquest-ai-'));
   try {
-    const documentId = 'a'.repeat(64);
+    const pdf = '%PDF-1.4\nfixture';
+    const documentId = createHash('sha256').update(pdf).digest('hex');
     const snapshot = { id: documentId, pageCount: 2, topics: [{ title: source.title, firstPage: 1, lastPage: 2 }] };
     const revision = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
     await mkdir(join(root, documentId));
+    const original = join(root, documentId, 'original.pdf');
+    await writeFile(original, pdf);
     await writeFile(join(root, documentId, `topics.confirmed.${revision}.json`), JSON.stringify(snapshot));
     const inputPath = join(root, 'input.json');
     await writeFile(inputPath, JSON.stringify({ documentId, revision, topic: 1, generation: 1, pages: source.pages }));
@@ -56,6 +60,22 @@ test('pilot verifies confirmed snapshot, caches drafts and enforces a concurrent
     const saved = await generateDraft(input, provider, output, 1);
     assert.equal(saved.reused, true);
     assert.equal(JSON.parse(await readFile(saved.path, 'utf8')).status, 'needs_review');
+    const review = await createAiReview(inputPath, saved.path, root);
+    assert.equal(review.questions, 10);
+    assert.match(review.html, /AI-черновик для проверки/);
+    assert.match(review.html, /original\.pdf#page=2/);
+    const reviewDraft = JSON.parse(await readFile(saved.path, 'utf8'));
+    reviewDraft.questions[0].prompt = '<script>alert(1)</script>';
+    await writeFile(saved.path, JSON.stringify(reviewDraft));
+    const changed = await createAiReview(inputPath, saved.path, root);
+    assert.notEqual(changed.fingerprint, review.fingerprint);
+    assert.match(changed.html, /&lt;script&gt;/);
+    assert.doesNotMatch(changed.html, /<script>/);
+    await writeFile(original, pdf + 'tampered');
+    await assert.rejects(createAiReview(inputPath, saved.path, root), /original_hash_mismatch/);
+    reviewDraft.questions[0].source.quote = 'Выдуманная цитата';
+    await writeFile(saved.path, JSON.stringify(reviewDraft));
+    await assert.rejects(createAiReview(inputPath, saved.path, root), /source_mismatch/);
     await assert.rejects(generateDraft({ ...input, generation: 2 }, provider, output, 1), /pilot_quota_exhausted/);
     assert.equal(calls, 1);
     const rerun = await generateDraft({ ...input, generation: 2 }, provider, output, 2);

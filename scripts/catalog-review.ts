@@ -44,18 +44,32 @@ function solution(q: Question): string {
   }
 }
 
+const reviewStyle = `body{font:17px/1.65 system-ui,sans-serif;background:#f5f5f1;color:#242823;margin:0}main{max-width:1000px;margin:auto;padding:32px 20px}h1,h2,h3{line-height:1.25}header{background:#252b27;color:#fff;padding:24px;border-radius:16px}header strong{color:#c7ef6b}a{color:#31531a;overflow-wrap:anywhere}nav,article{background:#fff;padding:24px;margin:24px 0;border:1px solid #dde1d5;border-radius:12px}summary{cursor:pointer;font-weight:650}li{margin:8px 0}blockquote{border-left:3px solid #9fbd64;margin:16px 0;padding-left:16px}code{overflow-wrap:anywhere;font-size:13px}.muted{color:#5b6258}.answer{background:#eef5e1;padding:12px;border-radius:8px}section{scroll-margin-top:20px}@media print{details:not([open])> :not(summary){display:block}article{break-inside:avoid}body{background:#fff}header{background:#fff;color:#242823}}`;
+
+function questionCards(questions: Question[], pdfUrl: string): string {
+  const types = { single_choice:"Один вариант", multiple_choice:"Все подходящие варианты", true_false:"Правда или ложь", fill_blank:"Короткий ответ" };
+  return questions.map((q,i)=>`<article><p class="muted">${i+1}/${questions.length} · ${types[q.type]} · <code>${escape(q.id)}</code></p><h4>${escape(q.prompt)}</h4>${"options" in q?`<ol type="A">${q.options.map(o=>`<li>${escape(o.text)}</li>`).join("")}</ol>`:""}<details><summary>Ответ и объяснение</summary><p class="answer"><strong>${escape(solution(q))}</strong></p><p>${escape(q.explanation)}</p></details><details><summary>Источник: PDF ${range(q.source.pageStart,q.source.pageEnd)}</summary><blockquote>${escape(q.source.quote)}</blockquote><a href="${escape(pdfUrl)}#page=${q.source.pageStart}" target="_blank" rel="noopener">Открыть оригинал на странице ${q.source.pageStart}</a></details></article>`).join("");
+}
+
+export function renderLessonReview(title: string, pdf: string, fingerprint: string, questions: Question[]): string {
+  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>StudyQuest — проверка AI-черновика</title><style>${reviewStyle}</style></head><body><main>
+<header><h1>${escape(title)}</h1><p><strong>${questions.length} заданий</strong> · AI-черновик для проверки</p></header>
+<p>Сверьте ответ, объяснение и цитату каждого задания с оригиналом PDF.</p>
+<details><summary>Отпечаток проверяемого содержимого</summary><code>${escape(fingerprint)}</code></details>
+${questionCards(questions, pathToFileURL(pdf).href)}
+</main></body></html>`;
+}
+
 export function renderReview(courses: Course[], manifestDirectory: string): string {
   assertReviewReady(courses);
   const topics = courses.flatMap(c => c.topics);
-  const types = { single_choice:"Один вариант", multiple_choice:"Все подходящие варианты", true_false:"Правда или ложь", fill_blank:"Короткий ответ" };
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>StudyQuest — проверка каталога</title><style>
-body{font:17px/1.65 system-ui,sans-serif;background:#f5f5f1;color:#242823;margin:0}main{max-width:1000px;margin:auto;padding:32px 20px}h1,h2,h3{line-height:1.25}header{background:#252b27;color:#fff;padding:24px;border-radius:16px}header strong{color:#c7ef6b}a{color:#31531a;overflow-wrap:anywhere}nav,article{background:#fff;padding:24px;margin:24px 0;border:1px solid #dde1d5;border-radius:12px}summary{cursor:pointer;font-weight:650}li{margin:8px 0}blockquote{border-left:3px solid #9fbd64;margin:16px 0;padding-left:16px}code{overflow-wrap:anywhere;font-size:13px}.muted{color:#5b6258}.answer{background:#eef5e1;padding:12px;border-radius:8px}section{scroll-margin-top:20px}@media print{details:not([open])> :not(summary){display:block}article{break-inside:avoid}body{background:#fff}header{background:#fff;color:#242823}}
-</style></head><body><main><header><h1>Стартовый каталог StudyQuest</h1><p><strong>${courses.length} предмета · ${topics.length} блок · ${topics.reduce((n,t)=>n+t.questions.length,0)} вопросов</strong></p><p>Черновик для проверки владельцем. По 10 вопросов в каждом блоке. Публикация ещё не выполнена.</p></header>
+${reviewStyle}</style></head><body><main><header><h1>Стартовый каталог StudyQuest</h1><p><strong>${courses.length} предмета · ${topics.length} блок · ${topics.reduce((n,t)=>n+t.questions.length,0)} вопросов</strong></p><p>Черновик для проверки владельцем. По 10 вопросов в каждом блоке. Публикация ещё не выполнена.</p></header>
 <p>Проверьте границы тем, формулировки, решения и источники. Это короткие проверочные уроки по разделам, а не полный набор доказательств из конспектов. Обозначения и сокращения источников приведены к печатной форме. Номера относятся к страницам PDF, не к рукописной нумерации.</p>
 <p>Ссылки на оригинал работают при открытии этой страницы как локального HTML в браузере. Для перехода через просмотрщик ОС может потребоваться открыть PDF и ввести указанный номер страницы.</p>
 <details><summary>Отпечаток проверяемого содержимого</summary><code>${reviewFingerprint(courses)}</code><p>При изменении тем, вопросов или решений отпечаток изменится.</p></details>
 <nav aria-label="Содержание">${courses.map(c=>`<h2>${escape(c.title)}</h2><ol>${c.topics.map(t=>`<li><a href="#${c.id}-${t.id}">${escape(t.title)}</a> <span class="muted">· PDF ${range(t.pageStart,t.pageEnd)} · 10 вопросов</span></li>`).join("")}</ol>`).join("")}</nav>
-${courses.map(c=>`<section><h2>${escape(c.title)}</h2>${c.topics.map(t=>`<section id="${c.id}-${t.id}"><h3>${escape(t.title)}</h3><p class="muted">PDF ${range(t.pageStart,t.pageEnd)} · ${t.questions.length} вопросов</p>${t.questions.map((q,i)=>`<article><p class="muted">${i+1}/10 · ${types[q.type]} · <code>${escape(q.id)}</code></p><h4>${escape(q.prompt)}</h4>${"options" in q?`<ol type="A">${q.options.map(o=>`<li>${escape(o.text)}</li>`).join("")}</ol>`:""}<details><summary>Ответ и объяснение</summary><p class="answer"><strong>${escape(solution(q))}</strong></p><p>${escape(q.explanation)}</p></details><details><summary>Источник: PDF ${range(q.source.pageStart,q.source.pageEnd)}</summary><blockquote>${escape(q.source.quote)}</blockquote><a href="${escape(pathToFileURL(resolve(manifestDirectory,c.file)).href)}#page=${q.source.pageStart}" target="_blank" rel="noopener">Открыть оригинал на странице ${q.source.pageStart}</a></details></article>`).join("")}</section>`).join("")}</section>`).join("")}
+${courses.map(c=>`<section><h2>${escape(c.title)}</h2>${c.topics.map(t=>`<section id="${c.id}-${t.id}"><h3>${escape(t.title)}</h3><p class="muted">PDF ${range(t.pageStart,t.pageEnd)} · ${t.questions.length} вопросов</p>${questionCards(t.questions, pathToFileURL(resolve(manifestDirectory,c.file)).href)}</section>`).join("")}</section>`).join("")}
 </main></body></html>`;
 }
 
