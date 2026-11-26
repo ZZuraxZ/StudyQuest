@@ -123,6 +123,9 @@ async function main() {
     try { console.log = () => {}; console.warn = () => {}; result = await work(QUEUE_ROOT, value ? Number(value) : 10, mode === '--local-only'); }
     finally { console.log = originalLog; console.warn = originalWarn; }
     console.log(JSON.stringify(result));
+  } else if ((command === 'draft' || command === 'confirm') && value) {
+    const { reviewStructure } = await import('./pdf-topics.ts');
+    console.log(JSON.stringify(await reviewStructure(command, value)));
   } else if (command === 'status') {
     for (const id of (await readdir(QUEUE_ROOT)).filter(id => /^[a-f0-9]{64}$/.test(id))) console.log(JSON.stringify(validateJob(JSON.parse(await readFile(join(QUEUE_ROOT, id, 'job.json'), 'utf8')), id)));
   } else if (command === 'retry' && value && /^[a-f0-9]{64}$/.test(value)) {
