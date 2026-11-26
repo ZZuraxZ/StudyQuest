@@ -4,6 +4,15 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { reviewStructure, validateTopics } from '../scripts/pdf-topics.ts';
+import { formatPersonalTopics, parsePersonalTopics } from '../src/lib/personal-courses/topic-editor.ts';
+
+test('personal topic editor keeps complete, ordered page ranges', () => {
+  const topics = parsePersonalTopics('1 Введение\n2–3 Комплексные числа', 3);
+  assert.equal(formatPersonalTopics(topics), '1 Введение\n2-3 Комплексные числа');
+  assert.throws(() => parsePersonalTopics('2-3 Последующие страницы\n1 Введение', 3), /out_of_order_topics/);
+  assert.throws(() => parsePersonalTopics('1-2 Первая тема\n2-3 Вторая тема', 3), /overlapping_pages/);
+  assert.throws(() => parsePersonalTopics('1-2 Первая тема', 3), /unassigned_pages/);
+});
 
 test('PDF structure proposes boundaries, preserves review warnings and confirms edited order', async () => {
   const root = await mkdtemp(join(tmpdir(), 'studyquest-topics-'));

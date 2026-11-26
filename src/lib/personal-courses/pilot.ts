@@ -3,7 +3,7 @@ import { cache } from "react";
 import { getAppMode } from "@/lib/supabase/config";
 import { createSupabaseClient } from "@/lib/supabase/server";
 
-export const PERSONAL_NOTES_BUCKET = "studyquest-personal-notes";
+export { PERSONAL_NOTES_BUCKET, personalPdfPath } from "./pdf";
 export const COURSE_LIMIT = 5;
 
 export const getPersonalPilot = cache(async () => {
@@ -15,7 +15,3 @@ export const getPersonalPilot = cache(async () => {
   if (access.error || access.data !== true) return null;
   return { client, user };
 });
-
-export function personalPdfPath(ownerId: string, courseId: string) {
-  return `${ownerId}/${courseId}/original.pdf`;
-}

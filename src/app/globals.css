@@ -1217,7 +1217,8 @@ h3 {
   font-size: 0.875rem;
   font-weight: 500;
 }
-.auth-form input {
+.auth-form input,
+.auth-form textarea {
   width: 100%;
   min-width: 0;
   border: 1px solid #b7bcae;
@@ -1226,6 +1227,9 @@ h3 {
   font: inherit;
   font-size: 1rem;
 }
+.auth-form textarea { resize: vertical; }
+.auth-form .topic-acknowledgement { display: flex; align-items: center; }
+.topic-acknowledgement input { width: auto; }
 .auth-switch {
   text-align: center;
   text-decoration: underline;

@@ -20,6 +20,18 @@ export type Database = {
         Update: Record<string, never>;
         Relationships: [];
       };
+      personal_pdf_reviews: {
+        Row: {
+          course_id: string; source_sha256: string; status: "failed" | "needs_review" | "confirmed";
+          page_count: number | null; flagged_pages: number[]; draft_topics: Json | null; confirmed_topics: Json | null;
+        };
+        Insert: {
+          course_id: string; source_sha256: string; status: "failed" | "needs_review";
+          page_count?: number; flagged_pages?: number[]; draft_topics?: Json;
+        };
+        Update: Record<string, never>;
+        Relationships: [];
+      };
       attempt_answers: {
         Row: {
           answer: Json;
@@ -307,6 +319,10 @@ export type Database = {
     };
     Functions: {
       has_personal_course_pilot_access: { Args: never; Returns: boolean };
+      confirm_personal_pdf_topics: {
+        Args: { p_course_id: string; p_topics: Json; p_acknowledge_text_issues: boolean };
+        Returns: boolean;
+      };
       advance_lesson: {
         Args: { p_attempt_id: string; p_question_id: string };
         Returns: Json;
