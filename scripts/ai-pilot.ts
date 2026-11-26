@@ -38,16 +38,16 @@ export async function generateDraft(
   provider: (source: LessonSource) => Promise<unknown>,
   outputRoot: string,
   maxCalls: number,
+  retryValidation?: (source: LessonSource, reason: 'sources' | 'count') => Promise<unknown>,
 ) {
-  if (!Number.isInteger(maxCalls) || maxCalls < 1 || maxCalls > 50) throw new Error('invalid_call_limit');
+  assertCallLimit(maxCalls);
   const { documentId, revision, topic, generation, source } = input;
   const topicId = `${documentId}:${revision}:${topic}`;
   const metadata = { documentId, revision, topic, generation, promptVersion: PROMPT_VERSION, model: BASISWEB_MODEL };
   const runId = digest(metadata);
   const sourceHash = digest(source);
   const runs = join(outputRoot, 'runs');
-  const budget = join(outputRoot, 'budget');
-  await Promise.all([mkdir(runs, { recursive: true }), mkdir(budget, { recursive: true })]);
+  await mkdir(runs, { recursive: true });
   const directory = join(runs, runId);
   const path = join(directory, 'draft.json');
 
@@ -60,30 +60,50 @@ export async function generateDraft(
   }
 
   await mkdir(directory);
-  let claimed = false;
-  for (let slot = 1; slot <= maxCalls; slot++) {
-    try {
-      await mkdir(join(budget, String(slot)));
-      claimed = true;
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    }
-  }
-  if (!claimed) {
+  try {
+    await reserveBasisWebCall(outputRoot, maxCalls);
+  } catch (error) {
     await rmdir(directory);
-    throw new Error('pilot_quota_exhausted');
+    throw error;
   }
-  const raw = await provider(source);
+  let raw = await provider(source);
   let questions;
   try {
-    questions = validateModelGeneration(raw, source, runId, topicId);
+    try {
+      questions = validateModelGeneration(raw, source, runId, topicId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      const reason = message === 'invalid_source_fragments' ? 'sources'
+        : ['invalid_question_count', 'invalid_question_mix'].includes(message) ? 'count' : undefined;
+      if (!retryValidation || !reason) throw error;
+      raw = await retryValidation(source, reason);
+      questions = validateModelGeneration(raw, source, runId, topicId);
+    }
   } catch (error) {
     await atomicJson(join(directory, 'rejected.json'), { ...metadata, sourceHash, status: 'rejected', response: raw });
     throw error;
   }
   await atomicJson(path, { ...metadata, sourceHash, status: 'needs_review', questions });
   return { path, reused: false };
+}
+
+function assertCallLimit(maxCalls: number) {
+  if (!Number.isInteger(maxCalls) || maxCalls < 1 || maxCalls > 50) throw new Error('invalid_call_limit');
+}
+
+export async function reserveBasisWebCall(outputRoot: string, maxCalls: number) {
+  assertCallLimit(maxCalls);
+  const budget = join(outputRoot, 'budget');
+  await mkdir(budget, { recursive: true });
+  for (let slot = 1; slot <= maxCalls; slot++) {
+    try {
+      await mkdir(join(budget, String(slot)));
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+  }
+  throw new Error('pilot_quota_exhausted');
 }
 
 async function main() {

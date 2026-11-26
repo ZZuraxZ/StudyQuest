@@ -5,10 +5,11 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { confirmedSource, generateDraft } from '../scripts/ai-pilot.ts';
-import { basisWebProvider } from '../src/lib/ai/basisweb.ts';
+import { basisWebProvider, basisWebTranscriber } from '../src/lib/ai/basisweb.ts';
 import { validateGeneration, validateModelGeneration } from '../src/lib/ai/generation.ts';
 import { createAiReview } from '../scripts/ai-review.ts';
 import { preparePersonalAiInput } from '../scripts/personal-ai-prepare.ts';
+import { generatePersonalLesson } from '../src/lib/personal-courses/ai-pipeline.ts';
 
 const quote = 'Последовательность называется возрастающей';
 const source = { title: 'Последовательности', pages: [{ page: 2, text: `${quote}, если каждый следующий член больше предыдущего.` }] };
@@ -62,6 +63,69 @@ test('personal transcript is bound to the course, original PDF and confirmed top
   }
 });
 
+test('personal generation transcribes flagged pages once and shares the paid call budget', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'studyquest-personal-generation-'));
+  try {
+    const courseId = 'fad06860-ac4a-4701-9423-55c7748e50d1';
+    const pdf = '%PDF-1.4\n%%EOF';
+    const id = createHash('sha256').update(pdf).digest('hex');
+    const directory = join(root, courseId, 'queue', id);
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(directory, 'original.pdf'), pdf);
+    await writeFile(join(directory, 'page-1.json'), JSON.stringify({ page: 1, warnings: [], text: source.pages[0].text }));
+    await writeFile(join(directory, 'page-2.json'), JSON.stringify({ page: 2, warnings: ['needs_ocr'], text: '' }));
+    const review = {
+      course_id: courseId, source_sha256: id, status: 'confirmed', page_count: 2, flagged_pages: [2],
+      confirmed_topics: [{ title: source.title, firstPage: 1, lastPage: 2 }],
+    };
+    let recognized = 0, generated = 0, retried = 0;
+    const options = {
+      root, outputRoot: join(root, 'runs'), maxCalls: 3,
+      async render(_original, page) { assert.equal(page, 2); return Buffer.from('image'); },
+      async transcribe() { recognized++; return '[неразборчиво]\n' + source.pages[0].text; },
+      async generate(input) {
+        generated++;
+        assert.deepEqual(input.pages, [{ page: 1, text: source.pages[0].text }, source.pages[0]]);
+        return modelResponse('p1-f99', 'p2-f1');
+      },
+      async retrySourceReferences() {
+        retried++;
+        return modelResponse();
+      },
+    };
+    const first = await generatePersonalLesson(review, 1, 1, options);
+    assert.equal(first.questions.length, 10);
+    assert.deepEqual(first.transcribedPages, [2]);
+    assert.equal((await generatePersonalLesson(review, 1, 1, options)).reused, true);
+    await assert.rejects(generatePersonalLesson(review, 1, 2, options), /pilot_quota_exhausted/);
+    assert.deepEqual([recognized, generated, retried], [1, 1, 1]);
+    const batches = [];
+    const recovered = await generatePersonalLesson(review, 1, 2, {
+      ...options,
+      maxCalls: 8,
+      async generate() { return { questions: [] }; },
+      async generateByType(_source, type) {
+        batches.push(type);
+        return { questions: modelResponse().questions.filter(question => question.type === type) };
+      },
+    });
+    assert.equal(recovered.questions.length, 10);
+    assert.deepEqual(batches, ['single_choice', 'multiple_choice', 'true_false', 'fill_blank']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('BasisWeb OCR sends a private image and preserves plain text with formulas', async () => {
+  const image = Buffer.from('test image');
+  const transcribe = basisWebTranscriber('https://api.basisweb.ru/v1/chat/completions', 'fake', async (_url, request) => {
+    const body = JSON.parse(request.body);
+    assert.equal(body.messages[1].content[0].image_url.url, 'data:image/jpeg;base64,' + image.toString('base64'));
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: source.pages[0].text } }] });
+  });
+  assert.equal(await transcribe(image), source.pages[0].text);
+});
+
 test('model positions become server IDs and invalid or ambiguous answers are rejected', () => {
   const raw = modelResponse();
   const validate = () => validateModelGeneration(raw, source, 'run', 'topic');
@@ -84,7 +148,14 @@ test('model selects existing fragment ranges and the server preserves the source
   Object.assign(raw.questions[0].source, { quote: 'Подменённая цитата', pageStart: 7 });
   const [question] = validateModelGeneration(raw, input, 'run', 'topic');
   assert.deepEqual(question.source, { fragmentId: 'topic:p2-f1:p2-f2', pageStart: 2, pageEnd: 2, quote: text });
-  for (const [start, end] of [['p2-f2', 'p2-f1'], ['p2-f1', 'p3-f1'], ['p2-f1', 'p2-f99']]) {
+  assert.deepEqual(validateModelGeneration(modelResponse('p2-f2', 'p2-f1'), input, 'run', 'topic')[0].source, question.source);
+  const across = validateModelGeneration(modelResponse('p2-f1', 'p3-f1'), input, 'run', 'topic');
+  assert.equal(across[0].source.pageEnd, 3);
+  assert.match(across[0].source.quote, /\n\[…]\n/);
+  assert.equal(validateGeneration({ questions: across }, input, 'run', 'topic')[0].source.pageEnd, 3);
+  across[0].source.quote = across[0].source.quote.replace('Вторая формула', 'Выдуманный фрагмент') + '\nВыдуманный фрагмент';
+  assert.throws(() => validateGeneration({ questions: across }, input, 'run', 'topic'), /source_mismatch/);
+  for (const [start, end] of [['p2-f1', 'p2-f99']]) {
     assert.throws(() => validateModelGeneration(modelResponse(start, end), input, 'run', 'topic'), /invalid_source_fragments/);
   }
   raw.questions[0].source = response().questions[0].source;
