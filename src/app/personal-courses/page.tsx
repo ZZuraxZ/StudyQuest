@@ -5,14 +5,17 @@ import { COURSE_LIMIT, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath 
 import { validateTopics } from "@/lib/learning/topic-structure";
 import { formatPersonalTopics } from "@/lib/personal-courses/topic-editor";
 import { MAX_PERSONAL_PDF_MIB } from "@/lib/personal-courses/pdf";
+import { canProcessPersonalPdf } from "@/lib/personal-courses/processing";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { createPersonalCourse } from "./actions";
 import { TopicReviewForm } from "./topic-review-form";
 import { TopicGeneration } from "./topic-generation";
 import { PersonalPdfUpload } from "./pdf-upload";
+import { PdfProcessForm } from "./pdf-process-form";
 
 const statusMessages: ReadonlyMap<string, string> = new Map([
   ["created", "Курс создан. Теперь можно загрузить конспект."],
+  ["pdf-processed", "Обработка завершена. Проверьте результат в карточке курса."],
   ["topics-confirmed", "Темы сохранены."],
   ["invalid-title", "Введите название длиной до 120 символов."],
   ["limit", "В пилоте можно создать до пяти курсов."],
@@ -62,7 +65,9 @@ export default async function PersonalCoursesPage({ searchParams }: { searchPara
           ) : (
             <PersonalPdfUpload path={course.path} url={url} publicKey={key} />
           )}
-          {course.hasPdf && !course.review && <p>Конспект ожидает обработки.</p>}
+          {course.hasPdf && !course.review && (canProcessPersonalPdf()
+            ? <PdfProcessForm courseId={course.id} />
+            : <p>Конспект ожидает обработки.</p>)}
           {course.review?.status === "failed" && <p>Не удалось обработать PDF. Проверьте, что файл открывается, доступен без пароля и содержит до 300 страниц.</p>}
           {course.review?.status === "needs_review" && course.review.page_count && (
             <TopicReviewForm
