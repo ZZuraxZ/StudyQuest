@@ -1,6 +1,6 @@
 import { parseQuestion, type Question } from '../learning/questions.ts';
 
-export const PROMPT_VERSION = 'studyquest-pilot-v2';
+export const PROMPT_VERSION = 'studyquest-pilot-v3';
 export type SourcePage = { page: number; text: string };
 export type LessonSource = { title: string; pages: SourcePage[] };
 
@@ -27,6 +27,13 @@ export function validateSource(value: unknown, firstPage: number, lastPage: numb
   return { title, pages: pages.sort((a, b) => a.page - b.page) };
 }
 
+function sourceLines(source: LessonSource) {
+  return source.pages.map(({ page, text }) => ({
+    page,
+    fragments: text.split('\n').map((line, index) => ({ id: `p${page}-f${index + 1}`, text: line })),
+  }));
+}
+
 export function buildMessages(source: LessonSource) {
   return [
     { role: 'system', content: [
@@ -35,29 +42,59 @@ export function buildMessages(source: LessonSource) {
       'Верни только JSON {"questions":[...]} без Markdown.',
       'Состав: 4 single_choice, 2 multiple_choice, 2 true_false, 2 fill_blank.',
       'Для каждого: type, prompt, explanation, difficulty (easy/medium/hard), correctAnswer,',
-      'source: {pageStart, pageEnd, quote}. Оба номера относятся к одной переданной странице.',
-      'quote — один непрерывный фрагмент страницы от 12 символов. Копируй его дословно, сохраняя порядок формул и пунктуацию.',
-      'Выбирай фрагмент, который подтверждает все верные варианты. Указывай условия применимости формул.',
+      'source: {startFragmentId, endFragmentId}. Выбери существующие ID на одной странице в исходном порядке.',
+      'Для одного фрагмента укажи один и тот же ID в обоих полях. Диапазон включает все фрагменты между границами.',
+      'Не возвращай текст цитаты. Диапазон должен подтверждать все верные варианты. Указывай условия применимости формул.',
+      'Каждое задание должно проверять отдельный факт или применение правила.',
       'Для выбора добавь options: [{id,text}]. Ответы: ID, массив ID, boolean или массив допустимых строк соответственно.',
       'Если материала недостаточно, верни {"questions":[]}. Не придумывай цитаты или сведения.',
     ].join(' ') },
-    { role: 'user', content: JSON.stringify(source) },
+    { role: 'user', content: JSON.stringify({ title: source.title, pages: sourceLines(source) }) },
   ];
 }
 
 export function validateGeneration(raw: unknown, source: LessonSource, runId: string, topicId: string): Question[] {
+  const pages = new Map(source.pages.map(({ page, text }) => [page, normalize(text)]));
+  return validateQuestions(raw, runId, topicId, citation => {
+    const { pageStart, pageEnd, quote } = record(citation);
+    const page = typeof pageStart === 'number' ? pages.get(pageStart) : undefined;
+    if (typeof pageStart !== 'number' || !page || pageStart !== pageEnd || typeof quote !== 'string' ||
+        normalize(quote).length < 12 || !page.includes(normalize(quote))) throw new Error('source_mismatch');
+    return { fragmentId: `${topicId}:page-${pageStart}`, pageStart, pageEnd: pageStart, quote };
+  });
+}
+
+export function validateModelGeneration(raw: unknown, source: LessonSource, runId: string, topicId: string): Question[] {
+  const fragments = new Map(sourceLines(source).flatMap(page => page.fragments.map(({ id }, index) => [id, { page, index }] as const)));
+  return validateQuestions(raw, runId, topicId, citation => {
+    const { startFragmentId, endFragmentId } = record(citation);
+    const start = typeof startFragmentId === 'string' ? fragments.get(startFragmentId) : undefined;
+    const end = typeof endFragmentId === 'string' ? fragments.get(endFragmentId) : undefined;
+    if (!start || !end || start.page !== end.page || start.index > end.index) throw new Error('invalid_source_fragments');
+    const quote = start.page.fragments.slice(start.index, end.index + 1).map(fragment => fragment.text).join('\n');
+    if (normalize(quote).length < 12) throw new Error('invalid_source_fragments');
+    return {
+      fragmentId: `${topicId}:${startFragmentId}:${endFragmentId}`,
+      pageStart: start.page.page,
+      pageEnd: start.page.page,
+      quote,
+    };
+  });
+}
+
+function validateQuestions(
+  raw: unknown,
+  runId: string,
+  topicId: string,
+  resolveSource: (citation: unknown) => Question['source'],
+): Question[] {
   const { questions } = record(raw);
   if (!Array.isArray(questions) || questions.length !== 10) throw new Error('invalid_question_count');
   const expected = { single_choice: 4, multiple_choice: 2, true_false: 2, fill_blank: 2 };
   const counts = { single_choice: 0, multiple_choice: 0, true_false: 0, fill_blank: 0 };
   const prompts = new Set<string>();
-  const pages = new Map(source.pages.map(({ page, text }) => [page, normalize(text)]));
   const result = questions.map((item, index) => {
     const { type, prompt, explanation, difficulty, correctAnswer, options, source: citation } = record(item);
-    const { pageStart, pageEnd, quote } = record(citation);
-    const page = typeof pageStart === 'number' ? pages.get(pageStart) : undefined;
-    if (!page || pageStart !== pageEnd || typeof quote !== 'string' ||
-        normalize(quote).length < 12 || !page.includes(normalize(quote))) throw new Error('source_mismatch');
     const question = parseQuestion({
       id: `${runId}-${index + 1}`, topicId, type, prompt, explanation, difficulty, correctAnswer,
       ...(type === 'single_choice' || type === 'multiple_choice'
@@ -65,7 +102,7 @@ export function validateGeneration(raw: unknown, source: LessonSource, runId: st
             const { id, text } = record(option);
             return { id, text };
           }) : options } : {}),
-      source: { fragmentId: `${topicId}:page-${pageStart}`, pageStart, pageEnd, quote },
+      source: resolveSource(citation),
     });
     const normalizedPrompt = normalize(question.prompt).toLowerCase();
     if (prompts.has(normalizedPrompt)) throw new Error('duplicate_prompt');

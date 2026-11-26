@@ -3,7 +3,7 @@ import { mkdir, readFile, rmdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BASISWEB_MODEL, basisWebProvider, OUTPUT_TOKENS } from '../src/lib/ai/basisweb.ts';
-import { PROMPT_VERSION, record, validateGeneration, validateSource, type LessonSource } from '../src/lib/ai/generation.ts';
+import { PROMPT_VERSION, record, validateModelGeneration, validateSource, type LessonSource } from '../src/lib/ai/generation.ts';
 import { atomicJson, MAX_PAGES, QUEUE_ROOT } from './pdf-queue.ts';
 import { validateTopics } from './pdf-topics.ts';
 
@@ -77,7 +77,7 @@ export async function generateDraft(
   const raw = await provider(source);
   let questions;
   try {
-    questions = validateGeneration(raw, source, runId, topicId);
+    questions = validateModelGeneration(raw, source, runId, topicId);
   } catch (error) {
     await atomicJson(join(directory, 'rejected.json'), { ...metadata, sourceHash, status: 'rejected', response: raw });
     throw error;
@@ -104,7 +104,7 @@ const publicErrorCodes = new Set([
   'generation_source_changed', 'invalid_request', 'invalid_snapshot', 'unknown_topic', 'invalid_source_pages',
   'invalid_source_page', 'source_too_large', 'local_input_too_large', 'invalid_object', 'invalid_provider_response',
   'provider_response_too_large', 'output_token_limit', 'incomplete_generation', 'invalid_model_json',
-  'invalid_question_count', 'source_mismatch', 'duplicate_prompt', 'invalid_question_mix',
+  'invalid_question_count', 'invalid_source_fragments', 'duplicate_prompt', 'invalid_question_mix',
 ]);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

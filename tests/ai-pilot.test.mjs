@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { confirmedSource, generateDraft } from '../scripts/ai-pilot.ts';
 import { basisWebProvider } from '../src/lib/ai/basisweb.ts';
-import { validateGeneration } from '../src/lib/ai/generation.ts';
+import { validateGeneration, validateModelGeneration } from '../src/lib/ai/generation.ts';
 import { createAiReview } from '../scripts/ai-review.ts';
 
 const quote = 'Последовательность называется возрастающей';
@@ -18,6 +18,22 @@ const response = () => ({ questions: types.map((type, index) => ({
   options: [{ id: 'a', text: 'Первый' }, { id: 'b', text: 'Второй' }],
   correctAnswer: { single_choice: 'a', multiple_choice: ['a', 'b'], true_false: true, fill_blank: ['возрастающая'] }[type],
 })) });
+const modelResponse = (startFragmentId = 'p2-f1', endFragmentId = startFragmentId) => ({
+  questions: response().questions.map(question => ({ ...question, source: { startFragmentId, endFragmentId } })),
+});
+
+test('model selects existing fragment ranges and the server preserves the source order', () => {
+  const text = 'Первая формула: y = ρ·sin φ.\nВторая формула: x = ρ·cos φ.';
+  const input = { ...source, pages: [{ page: 2, text }, { page: 3, text }] };
+  const raw = modelResponse('p2-f1', 'p2-f2');
+  Object.assign(raw.questions[0].source, { quote: 'Подменённая цитата', pageStart: 7 });
+  const [question] = validateModelGeneration(raw, input, 'run', 'topic');
+  assert.deepEqual(question.source, { fragmentId: 'topic:p2-f1:p2-f2', pageStart: 2, pageEnd: 2, quote: text });
+  for (const [start, end] of [['p2-f2', 'p2-f1'], ['p2-f1', 'p3-f1'], ['p2-f1', 'p2-f99']]) {
+    assert.throws(() => validateModelGeneration(modelResponse(start, end), input, 'run', 'topic'), /invalid_source_fragments/);
+  }
+  assert.throws(() => validateModelGeneration(response(), input, 'run', 'topic'), /invalid_source_fragments/);
+});
 
 test('generation checks mix, unique questions, exact source and answer schema', () => {
   const raw = response();
@@ -53,7 +69,7 @@ test('pilot verifies confirmed snapshot, caches drafts and enforces a concurrent
     await writeFile(inputPath, JSON.stringify({ documentId, revision, topic: 1, generation: 1, pages: source.pages }));
     const input = await confirmedSource(inputPath, root);
     let calls = 0;
-    const provider = async () => { calls++; return response(); };
+    const provider = async () => { calls++; return modelResponse(); };
     const output = join(root, 'output');
     const results = await Promise.allSettled([generateDraft(input, provider, output, 1), generateDraft(input, provider, output, 1)]);
     assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
@@ -93,9 +109,12 @@ test('BasisWeb adapter checks endpoint and posts bounded requests without sendin
     const body = JSON.parse(request.body);
     assert.equal(body.model, 'claude-sonnet-5.5');
     assert.equal(body.max_tokens, 4096);
-    assert.deepEqual(JSON.parse(body.messages[1].content), source);
+    assert.deepEqual(JSON.parse(body.messages[1].content), {
+      title: source.title,
+      pages: [{ page: 2, fragments: [{ id: 'p2-f1', text: source.pages[0].text }] }],
+    });
     const fence = String.fromCharCode(96).repeat(3);
-    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: fence + 'json\n' + JSON.stringify(response()) + '\n' + fence } }] });
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: fence + 'json\n' + JSON.stringify(modelResponse()) + '\n' + fence } }] });
   });
   assert.equal((await provider(source)).questions.length, 10);
   assert.throws(() => basisWebProvider('https://api.basisweb.ru.example.com/v1/chat/completions', 'fake'));
