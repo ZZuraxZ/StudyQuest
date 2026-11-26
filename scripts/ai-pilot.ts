@@ -105,6 +105,7 @@ const publicErrorCodes = new Set([
   'invalid_source_page', 'source_too_large', 'local_input_too_large', 'invalid_object', 'invalid_provider_response',
   'provider_response_too_large', 'output_token_limit', 'incomplete_generation', 'invalid_model_json',
   'invalid_question_count', 'invalid_source_fragments', 'duplicate_prompt', 'invalid_question_mix',
+  'invalid_blank_count', 'invalid_model_options', 'invalid_answer_index',
 ]);
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

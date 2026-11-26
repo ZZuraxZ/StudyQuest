@@ -19,7 +19,28 @@ const response = () => ({ questions: types.map((type, index) => ({
   correctAnswer: { single_choice: 'a', multiple_choice: ['a', 'b'], true_false: true, fill_blank: ['возрастающая'] }[type],
 })) });
 const modelResponse = (startFragmentId = 'p2-f1', endFragmentId = startFragmentId) => ({
-  questions: response().questions.map(question => ({ ...question, source: { startFragmentId, endFragmentId } })),
+  questions: response().questions.map(question => ({
+    ...question,
+    options: question.options.map(option => option.text),
+    prompt: question.type === 'fill_blank' ? question.prompt + ' _____' : question.prompt,
+    correctAnswer: { single_choice: '0', multiple_choice: [0, '1'], true_false: true, fill_blank: ['возрастающая'] }[question.type],
+    source: { startFragmentId, endFragmentId },
+  })),
+});
+
+test('model positions become server IDs and invalid or ambiguous answers are rejected', () => {
+  const raw = modelResponse();
+  const validate = () => validateModelGeneration(raw, source, 'run', 'topic');
+  assert.equal(validate()[0].correctAnswer, 'opt1');
+  assert.deepEqual(validate()[4].correctAnswer, ['opt1', 'opt2']);
+  raw.questions[0].correctAnswer = '2';
+  assert.throws(validate, /invalid_answer_index/);
+  raw.questions[0].correctAnswer = 0;
+  raw.questions[4].correctAnswer = [0, '0'];
+  assert.throws(validate, /invalid_answer_index/);
+  raw.questions[4].correctAnswer = [0, 1];
+  raw.questions[9].prompt += ' и _____';
+  assert.throws(validate, /invalid_blank_count/);
 });
 
 test('model selects existing fragment ranges and the server preserves the source order', () => {
@@ -32,7 +53,8 @@ test('model selects existing fragment ranges and the server preserves the source
   for (const [start, end] of [['p2-f2', 'p2-f1'], ['p2-f1', 'p3-f1'], ['p2-f1', 'p2-f99']]) {
     assert.throws(() => validateModelGeneration(modelResponse(start, end), input, 'run', 'topic'), /invalid_source_fragments/);
   }
-  assert.throws(() => validateModelGeneration(response(), input, 'run', 'topic'), /invalid_source_fragments/);
+  raw.questions[0].source = response().questions[0].source;
+  assert.throws(() => validateModelGeneration(raw, input, 'run', 'topic'), /invalid_source_fragments/);
 });
 
 test('generation checks mix, unique questions, exact source and answer schema', () => {

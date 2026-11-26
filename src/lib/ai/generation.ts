@@ -1,6 +1,6 @@
 import { parseQuestion, type Question } from '../learning/questions.ts';
 
-export const PROMPT_VERSION = 'studyquest-pilot-v3';
+export const PROMPT_VERSION = 'studyquest-pilot-v4';
 export type SourcePage = { page: number; text: string };
 export type LessonSource = { title: string; pages: SourcePage[] };
 
@@ -46,7 +46,10 @@ export function buildMessages(source: LessonSource) {
       'Для одного фрагмента укажи один и тот же ID в обоих полях. Диапазон включает все фрагменты между границами.',
       'Не возвращай текст цитаты. Диапазон должен подтверждать все верные варианты. Указывай условия применимости формул.',
       'Каждое задание должно проверять отдельный факт или применение правила.',
-      'Для выбора добавь options: [{id,text}]. Ответы: ID, массив ID, boolean или массив допустимых строк соответственно.',
+      'Для single_choice и multiple_choice: options — массив строк, без объектов и ID. Нумерация с нуля.',
+      'single_choice: correctAnswer — один индекс, например 0. multiple_choice: массив индексов, например [0,2].',
+      'true_false: correctAnswer — true или false. fill_blank: correctAnswer — массив эквивалентных ответов для одного пропуска.',
+      'В каждом fill_blank ставь ровно один маркер _____.',
       'Если материала недостаточно, верни {"questions":[]}. Не придумывай цитаты или сведения.',
     ].join(' ') },
     { role: 'user', content: JSON.stringify({ title: source.title, pages: sourceLines(source) }) },
@@ -79,7 +82,31 @@ export function validateModelGeneration(raw: unknown, source: LessonSource, runI
       pageEnd: start.page.page,
       quote,
     };
-  });
+  }, normalizeModelAnswer);
+}
+
+function normalizeModelAnswer(item: Record<string, unknown>): Record<string, unknown> {
+  const { type, options, correctAnswer, prompt } = item;
+  if (type === 'fill_blank' &&
+      (typeof prompt !== 'string' || prompt.match(/_{3,}/gu)?.join() !== '_____')) {
+    throw new Error('invalid_blank_count');
+  }
+  if (type !== 'single_choice' && type !== 'multiple_choice') return item;
+  if (!Array.isArray(options) || options.length < 2 || options.length > 8 ||
+      !options.every(option => typeof option === 'string' && option.trim())) throw new Error('invalid_model_options');
+  const choices = options.map((text, index) => ({ text, id: `opt${index + 1}` }));
+  const optionId = (value: unknown) => {
+    const index = typeof value === 'string' && /^[0-7]$/u.test(value) ? Number(value) : value;
+    if (typeof index !== 'number' || !Number.isInteger(index) || !choices[index]) throw new Error('invalid_answer_index');
+    return choices[index].id;
+  };
+  if (type === 'multiple_choice' && (!Array.isArray(correctAnswer) || correctAnswer.length < 2)) {
+    throw new Error('invalid_answer_index');
+  }
+  const answer = type === 'multiple_choice' && Array.isArray(correctAnswer)
+    ? correctAnswer.map(optionId) : optionId(correctAnswer);
+  if (Array.isArray(answer) && new Set(answer).size !== answer.length) throw new Error('invalid_answer_index');
+  return { ...item, options: choices, correctAnswer: answer };
 }
 
 function validateQuestions(
@@ -87,6 +114,7 @@ function validateQuestions(
   runId: string,
   topicId: string,
   resolveSource: (citation: unknown) => Question['source'],
+  normalizeAnswer: (item: Record<string, unknown>) => Record<string, unknown> = item => item,
 ): Question[] {
   const { questions } = record(raw);
   if (!Array.isArray(questions) || questions.length !== 10) throw new Error('invalid_question_count');
@@ -94,7 +122,7 @@ function validateQuestions(
   const counts = { single_choice: 0, multiple_choice: 0, true_false: 0, fill_blank: 0 };
   const prompts = new Set<string>();
   const result = questions.map((item, index) => {
-    const { type, prompt, explanation, difficulty, correctAnswer, options, source: citation } = record(item);
+    const { type, prompt, explanation, difficulty, correctAnswer, options, source: citation } = normalizeAnswer(record(item));
     const question = parseQuestion({
       id: `${runId}-${index + 1}`, topicId, type, prompt, explanation, difficulty, correctAnswer,
       ...(type === 'single_choice' || type === 'multiple_choice'
