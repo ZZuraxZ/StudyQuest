@@ -1,4 +1,5 @@
 const config = {
+  serverExternalPackages: ["pdfjs-dist"],
   logging: {
     // Authentication actions receive credentials. Never print their arguments.
     serverFunctions: false,

@@ -7,6 +7,7 @@ import { validateTopics } from "@/lib/learning/topic-structure";
 import { formatPersonalTopics } from "@/lib/personal-courses/topic-editor";
 import { MAX_PERSONAL_PDF_MIB } from "@/lib/personal-courses/pdf";
 import { canProcessPersonalPdf } from "@/lib/personal-courses/processing";
+import { personalGenerationEnabled } from "@/lib/personal-courses/generation-config";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { createPersonalCourse } from "../personal-courses/actions";
 import { TopicReviewForm } from "../personal-courses/topic-review-form";
@@ -29,7 +30,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   const pilot = await getPersonalPilot();
   if (!pilot) notFound();
   const { url, key } = getSupabaseConfig();
-  const generationEnabled = process.env.STUDYQUEST_PERSONAL_AI_API === "true" && process.env.BASISWEB_PILOT_APPROVED === "true";
+  const generationEnabled = personalGenerationEnabled();
   const { status, tag } = await searchParams;
   const selectedTag = typeof tag === "string" ? tag : undefined;
   const message = typeof status === "string" ? statusMessages.get(status) : undefined;
@@ -122,7 +123,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
                         number={number} completed={completed} current={index === course.nextTopic} lazy>
                         {generationEnabled
                           ? <TopicGeneration courseId={course.id} topic={number} completed={completed} />
-                          : <p className="topic-preview-note">Генерация заданий доступна на локальном стенде.</p>}
+                          : <p className="topic-preview-note">Генерация заданий на этом стенде пока недоступна.</p>}
                       </TopicRow>
                     );
                   })}

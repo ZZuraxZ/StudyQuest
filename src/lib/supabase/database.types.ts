@@ -14,6 +14,12 @@ export type Database = {
   };
   public: {
     Tables: {
+      personal_question_sets: {
+        Row: { course_id: string; topic: number; source_sha256: string; generation: number; questions: Json | null; lease_until: string; lease_generation: number };
+        Insert: never;
+        Update: { generation?: number; questions?: Json; lease_until?: string };
+        Relationships: [];
+      };
       personal_topic_progress: {
         Row: { course_id: string; topic: number; best_correct: number; xp_awarded: number };
         Insert: never;
@@ -324,6 +330,11 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      claim_personal_question_generation: {
+        Args: { p_course: string; p_topic: number; p_sha: string; p_generation: number };
+        Returns: boolean;
+      };
+      reserve_personal_provider_call: { Args: { p_limit: number }; Returns: boolean };
       save_personal_pdf_draft: {
         Args: { p_course_id: string; p_sha: string; p_pages: number; p_flagged: number[]; p_topics: Json };
         Returns: boolean;

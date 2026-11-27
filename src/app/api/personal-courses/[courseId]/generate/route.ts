@@ -2,8 +2,11 @@ import { getPersonalPilot } from "@/lib/personal-courses/pilot";
 import { basisWebProvider, basisWebTranscriber } from "@/lib/ai/basisweb";
 import { generatePersonalLesson, latestPersonalDraft } from "@/lib/personal-courses/ai-pipeline";
 import { isUuid } from "@/lib/learning/lesson-state";
+import { generateCloudDraft, loadCloudDraft } from "@/lib/personal-courses/cloud-generation";
+import { personalGenerationEnabled } from "@/lib/personal-courses/generation-config";
 
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 const noStore = { "Cache-Control": "private, no-store" };
 const error = (code: string, status: number) => Response.json({ error: code }, { status, headers: noStore });
@@ -38,7 +41,7 @@ async function readOptions(request: Request): Promise<{ topic: number; generatio
 type Context = { params: Promise<{ courseId: string }> };
 
 async function ownedPilot({ params }: Context) {
-  if (process.env.STUDYQUEST_PERSONAL_AI_API !== "true" || process.env.BASISWEB_PILOT_APPROVED !== "true") {
+  if (!personalGenerationEnabled()) {
     return null;
   }
   const { courseId } = await params;
@@ -47,7 +50,7 @@ async function ownedPilot({ params }: Context) {
   if (!pilot) return null;
   const course = await pilot.client.from("personal_courses").select("id")
     .eq("id", courseId).eq("owner_id", pilot.user.id).maybeSingle();
-  return course.error || !course.data ? null : { client: pilot.client, courseId };
+  return course.error || !course.data ? null : { client: pilot.client, courseId, ownerId: pilot.user.id };
 }
 
 async function confirmedReview(pilot: NonNullable<Awaited<ReturnType<typeof ownedPilot>>>) {
@@ -65,7 +68,9 @@ export async function GET(request: Request, context: Context) {
   const review = await confirmedReview(pilot);
   if (!review) return error("personal_topics_not_confirmed", 409);
   try {
-    return Response.json({ draft: await latestPersonalDraft(review, topic) }, { headers: noStore });
+    const draft = process.env.VERCEL
+      ? await loadCloudDraft(pilot.client, review, topic) : await latestPersonalDraft(review, topic);
+    return Response.json({ draft }, { headers: noStore });
   } catch {
     return error("draft_unavailable", 500);
   }
@@ -84,6 +89,10 @@ export async function POST(request: Request, context: Context) {
   if (!review) return error("personal_topics_not_confirmed", 409);
 
   try {
+    if (process.env.VERCEL) {
+      const result = await generateCloudDraft(pilot.client, pilot.ownerId, review, input.topic, input.generation);
+      return Response.json({ ...result, status: "needs_review" }, { headers: noStore });
+    }
     const endpoint = process.env.BASISWEB_CHAT_ENDPOINT ?? "";
     const key = process.env.BASISWEB_API_KEY ?? "";
     const generate = basisWebProvider(endpoint, key);
@@ -101,7 +110,7 @@ export async function POST(request: Request, context: Context) {
     if (code === "EEXIST" || message === "generation_source_changed") return error("generation_conflict", 409);
     if (code === "ENOENT") return error("local_pdf_not_processed", 409);
     if (message === "pilot_quota_exhausted") return error(message, 429);
-    if (["unknown_topic", "topic_too_large", "source_too_large"].includes(message)) return error(message, 422);
+    if (["unknown_topic", "topic_too_large", "source_too_large", "invalid_generation_request", "original_hash_mismatch"].includes(message)) return error(message, 422);
     if (["invalid_ocr_text", "pdf_render_failed", "invalid_model_json", "invalid_source_fragments", "invalid_answer_index",
       "invalid_blank_count", "invalid_question_count", "invalid_question_mix", "invalid_model_options", "output_token_limit"].includes(message)) {
       return error(message, 502);

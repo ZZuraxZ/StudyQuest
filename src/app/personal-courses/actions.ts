@@ -13,6 +13,7 @@ import { isAnswer, isUuid } from "@/lib/learning/lesson-state";
 import { checkLessonAnswer } from "@/lib/learning/lesson";
 import { parseQuestion } from "@/lib/learning/questions";
 import { latestPersonalDraft } from "@/lib/personal-courses/ai-pipeline";
+import { loadCloudDraft } from "@/lib/personal-courses/cloud-generation";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import type { Database } from "@/lib/supabase/database.types";
 import { parsePersonalTopics } from "@/lib/personal-courses/topic-editor";
@@ -61,7 +62,8 @@ export async function completePersonalTopic(courseId: string, topic: number, gen
     .select("course_id, status, source_sha256, page_count, flagged_pages, confirmed_topics")
     .eq("course_id", courseId).maybeSingle();
   if (review.error || !review.data) notFound();
-  const draft = await latestPersonalDraft(review.data, topic);
+  const draft = process.env.VERCEL
+    ? await loadCloudDraft(pilot.client, review.data, topic) : await latestPersonalDraft(review.data, topic);
   if (!draft || draft.generation !== generation) throw new Error("Personal topic generation changed");
   const checked = draft.questions.map((question, index) => checkLessonAnswer(parseQuestion(question), answers[index]));
   if (checked.some(answer => answer.status === "invalid")) throw new Error("Invalid personal topic answers");

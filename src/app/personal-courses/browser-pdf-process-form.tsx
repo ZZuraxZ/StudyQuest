@@ -27,7 +27,7 @@ export function BrowserPdfProcessForm({ courseId }: { courseId: string }) {
       if (!isPersonalPdf(new Uint8Array(buffer))) throw new Error("invalid_pdf");
       const digest = await crypto.subtle.digest("SHA-256", buffer);
       const sha = Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("");
-      const port = new Worker(new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url), { type: "module" });
+      const port = new Worker(new URL("./pdf-worker.ts", import.meta.url), { type: "module" });
       try {
         const worker = pdfjs.PDFWorker.create({ port });
         const loading = pdfjs.getDocument({ data: new Uint8Array(buffer), worker, disableFontFace: true, stopAtErrors: true });

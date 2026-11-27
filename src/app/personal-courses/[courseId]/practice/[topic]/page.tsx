@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Lesson } from "@/components/lesson";
 import { latestPersonalDraft } from "@/lib/personal-courses/ai-pipeline";
+import { loadCloudDraft } from "@/lib/personal-courses/cloud-generation";
 import { getPersonalPilot } from "@/lib/personal-courses/pilot";
 import { toLessonQuestions } from "@/lib/learning/lesson";
 import { createDemoState, isUuid } from "@/lib/learning/lesson-state";
@@ -25,7 +26,8 @@ export default async function PersonalPracticePage({ params }: {
   if (review.error || review.data?.status !== "confirmed" || !review.data.page_count) notFound();
   const selected = validateTopics(review.data.confirmed_topics, review.data.page_count)[position - 1];
   if (!selected) notFound();
-  const draft = await latestPersonalDraft(review.data, position);
+  const draft = process.env.VERCEL
+    ? await loadCloudDraft(pilot.client, review.data, position) : await latestPersonalDraft(review.data, position);
   if (!draft) notFound();
   const questions = draft.questions.map(parseQuestion);
 
