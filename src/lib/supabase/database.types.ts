@@ -324,6 +324,10 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      save_personal_pdf_draft: {
+        Args: { p_course_id: string; p_sha: string; p_pages: number; p_flagged: number[]; p_topics: Json };
+        Returns: boolean;
+      };
       record_personal_topic_completion: {
         Args: { p_course_id: string; p_owner_id: string; p_topic: number; p_correct: number };
         Returns: number;

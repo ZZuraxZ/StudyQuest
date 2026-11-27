@@ -16,6 +16,7 @@ import { latestPersonalDraft } from "@/lib/personal-courses/ai-pipeline";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import type { Database } from "@/lib/supabase/database.types";
 import { parsePersonalTopics } from "@/lib/personal-courses/topic-editor";
+import { validateTopics } from "@/lib/learning/topic-structure";
 
 const run = promisify(execFile);
 
@@ -28,6 +29,25 @@ export async function signPersonalPdfUpload(courseId: string) {
   const path = personalPdfPath(pilot.user.id, courseId);
   const { data, error } = await pilot.client.storage.from(PERSONAL_NOTES_BUCKET).createSignedUploadUrl(path);
   return error ? null : { path, token: data.token };
+}
+
+export async function savePersonalPdfDraft(courseId: string, sha: string, pages: number, flagged: number[], topics: unknown) {
+  const pilot = await getPersonalPilot();
+  if (!pilot || !isUuid(courseId) || typeof sha !== "string" || !/^[a-f0-9]{64}$/u.test(sha) ||
+      !Number.isInteger(pages) || pages < 1 || pages > 300 || !Array.isArray(flagged) ||
+      flagged.length > pages || flagged.some(page => !Number.isInteger(page) || page < 1 || page > pages)) return false;
+  let draft;
+  try {
+    draft = validateTopics(topics, pages);
+  } catch {
+    return false;
+  }
+  const result = await pilot.client.rpc("save_personal_pdf_draft", {
+    p_course_id: courseId, p_sha: sha, p_pages: pages, p_flagged: flagged, p_topics: draft,
+  });
+  if (result.error || result.data !== true) return false;
+  revalidatePath("/library");
+  return true;
 }
 
 export async function completePersonalTopic(courseId: string, topic: number, generation: number, answers: unknown) {

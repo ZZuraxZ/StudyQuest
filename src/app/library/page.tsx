@@ -13,6 +13,7 @@ import { TopicReviewForm } from "../personal-courses/topic-review-form";
 import { TopicGeneration } from "../personal-courses/topic-generation";
 import { PersonalPdfUpload } from "../personal-courses/pdf-upload";
 import { PdfProcessForm } from "../personal-courses/pdf-process-form";
+import { BrowserPdfProcessForm } from "../personal-courses/browser-pdf-process-form";
 
 const statusMessages: ReadonlyMap<string, string> = new Map([
   ["created", "Конспект добавлен. Теперь можно загрузить PDF."],
@@ -101,7 +102,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
               {course.topics.length > 0 && <p className="section-description">Темы идут в порядке конспекта. Открой тему, чтобы перейти к заданиям.</p>}
             {course.hasPdf && !course.review && (canProcessPersonalPdf()
               ? <PdfProcessForm courseId={course.id} />
-              : <p>Конспект ожидает обработки.</p>)}
+              : <BrowserPdfProcessForm courseId={course.id} />)}
             {course.review?.status === "failed" && <p>Не удалось обработать PDF. Проверьте, что файл открывается, доступен без пароля и содержит до 300 страниц.</p>}
             {course.review?.status === "needs_review" && course.review.page_count && (
               <TopicReviewForm
