@@ -587,7 +587,8 @@ h3 {
   border: 1px solid var(--line);
   margin-bottom: 20px;
 }
-.panel h2 {
+.panel h2,
+.personal-note-body .panel h3 {
   font-size: 1rem;
 }
 .large-progress {
@@ -1269,13 +1270,9 @@ h3 {
 .personal-course[open] .personal-note-chevron { transform: rotate(180deg); }
 .generation-draft { margin-top: 16px; }
 .generation-draft > summary { cursor: pointer; font-weight: 600; padding-block: 8px; }
-.personal-course-topics-heading { margin: 8px 0 0; font-size: 1rem; font-weight: 600; }
 .personal-generation { display: grid; gap: 24px; min-width: 0; }
 .personal-course .auth-form { margin-top: 0; }
 .personal-generation .auth-form { max-width: 680px; gap: 12px; }
-.personal-generation select { background: var(--surface); }
-.generation-topic-title { margin: 0; }
-.generation-topic-title span { color: var(--muted); white-space: nowrap; }
 .personal-generation .topic-acknowledgement { justify-content: flex-start; align-items: baseline; gap: 8px; font-weight: 400; }
 .personal-generation .topic-acknowledgement input { flex: none; }
 .generation-preview { border-top: 1px solid var(--line); padding-top: 24px; }

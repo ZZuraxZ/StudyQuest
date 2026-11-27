@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { Progress } from "@/components/progress";
+import { TopicRow } from "@/components/topic-row";
 import { getCourseProgress } from "@/lib/demo-courses";
 import { requireCourse } from "@/lib/catalog";
 import { getAppMode } from "@/lib/supabase/config";
@@ -67,43 +68,9 @@ export default async function CoursePage({ params }: CoursePageProps) {
               const completed = completedIds.has(topic.id);
               const current = topic.id === nextTopic?.id;
               return (
-                <li
-                  className={`topic-item ${completed ? "done" : ""} ${current ? "current" : ""}`}
-                  key={topic.id}
-                  id={topic.id}
-                >
-                  <span
-                    className="topic-node"
-                    aria-label={
-                      completed
-                        ? "Завершена"
-                        : current
-                          ? "Следующая тема"
-                          : "Впереди"
-                    }
-                  >
-                    {completed ? "✓" : index + 1}
-                  </span>
-                  <details className="topic-detail" open={current}>
-                    <summary>
-                      <span>
-                        <span className="topic-title">{topic.title}</span>
-                        <span className="topic-meta">
-                          Страницы {topic.pages} · ~{topic.minutes} мин
-                        </span>
-                      </span>
-                      <span className="topic-state">
-                        {completed
-                          ? "Пройдено"
-                          : current
-                            ? "Следующая"
-                            : "Впереди"}
-                      </span>
-                      <span className="expand-indicator" aria-hidden="true">
-                        +
-                      </span>
-                    </summary>
-                    <div className="topic-body">
+                <TopicRow key={topic.id} id={topic.id} title={topic.title}
+                  meta={`Страницы ${topic.pages} · ~${topic.minutes} мин`}
+                  number={index + 1} completed={completed} current={current}>
                       <p>{topic.description}</p>
                       {topic.hasLesson ? (
                         <Link
@@ -118,9 +85,7 @@ export default async function CoursePage({ params }: CoursePageProps) {
                           Задания для этой темы готовятся.
                         </p>
                       )}
-                    </div>
-                  </details>
-                </li>
+                </TopicRow>
               );
             })}
           </ol>

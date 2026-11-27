@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { Progress } from "@/components/progress";
+import { TopicRow } from "@/components/topic-row";
 import { COURSE_LIMIT, getPersonalNotes, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
 import { validateTopics } from "@/lib/learning/topic-structure";
 import { formatPersonalTopics } from "@/lib/personal-courses/topic-editor";
@@ -49,7 +50,10 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
     const review = reviewsByCourse.get(course.id);
     const topics = review?.status === "confirmed" && review.page_count
       ? validateTopics(review.confirmed_topics, review.page_count) : [];
-    const completed = progress.data.filter(item => item.course_id === course.id);
+    const completed = progress.data.filter(item => item.course_id === course.id && item.topic <= topics.length);
+    const completedTopics = new Set(completed.map(item => item.topic));
+    const nextTopic = topics.findIndex((_, index) => !completedTopics.has(index + 1));
+    const percent = topics.length ? Math.floor(100 * completed.length / topics.length) : 0;
     const hasPdf = pdf?.data === true;
     const status = topics.length > 0 && completed.length === topics.length ? "Завершён"
       : completed.length > 0 ? "В процессе"
@@ -58,7 +62,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
       : review?.status === "failed" ? "Ошибка обработки"
       : pdf === null ? "Статус PDF недоступен"
       : hasPdf ? "Ожидает обработки" : "Ожидает конспект";
-    return { ...course, path, hasPdf, pdfStatusUnavailable: pdf === null, review, topics, completed, status };
+    return { ...course, path, hasPdf, pdfStatusUnavailable: pdf === null, review, topics, completed, completedTopics, nextTopic, percent, status };
   }));
 
   return (
@@ -86,18 +90,15 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
               <strong>{course.completed.reduce((total, item) => total + item.xp_awarded, 0)} XP</strong>
               <span className="personal-note-chevron" aria-hidden="true">⌄</span>
             </span>
-            <Progress value={course.topics.length ? Math.round(100 * course.completed.length / course.topics.length) : 0} label={`Прогресс конспекта «${course.title}»`} />
+            <Progress value={course.percent} label={`Прогресс конспекта «${course.title}»`} />
           </summary>
-          <div className="personal-note-body">
-            <div className="personal-course-card-header">
-              <span className="demo-label">{course.status}</span>
-              {course.topics.length > 0 && <span>{course.completed.length} из {course.topics.length} тем завершено</span>}
-            </div>
-            {course.pdfStatusUnavailable ? <p>Статус конспекта временно недоступен.</p> : course.hasPdf ? (
-              <a className="button button-outline" href={`/personal-courses/${course.id}/pdf`}>Скачать конспект</a>
-            ) : (
-              <PersonalPdfUpload path={course.path} url={url} publicKey={key} />
-            )}
+          <div className="personal-note-body course-layout">
+            <section className="topic-section" aria-labelledby={`topics-${course.id}`}>
+              <div className="section-heading">
+                <h3 id={`topics-${course.id}`}>Путь подготовки</h3>
+                <span className="muted">{course.topics.length} тем</span>
+              </div>
+              {course.topics.length > 0 && <p className="section-description">Темы идут в порядке конспекта. Открой тему, чтобы перейти к заданиям.</p>}
             {course.hasPdf && !course.review && (canProcessPersonalPdf()
               ? <PdfProcessForm courseId={course.id} />
               : <p>Конспект ожидает обработки.</p>)}
@@ -109,21 +110,47 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
                 flaggedPages={course.review.flagged_pages}
               />
             )}
-            {course.review?.status === "confirmed" && course.review.page_count && (
-              <>
-                <h3 className="personal-course-topics-heading">Подтверждённые темы</h3>
-                {generationEnabled ? (
-                  <TopicGeneration courseId={course.id} topics={course.topics} completed={course.completed.map(item => item.topic)} />
-                ) : <ol>
-                  {course.topics.map((topic, index) => (
-                    <li key={topic.firstPage}>{topic.title} · PDF {topic.firstPage}{topic.lastPage !== topic.firstPage && `–${topic.lastPage}`} · {course.completed.some(item => item.topic === index + 1) ? "Пройдена" : "Не пройдена"}</li>
-                  ))}
-                </ol>}
-                {!generationEnabled && course.review.flagged_pages.length > 0 && (
-                  <p>Перед генерацией нужна проверенная расшифровка для страниц {course.review.flagged_pages.join(", ")}.</p>
+              {course.topics.length > 0 && (
+                <ol className="topic-list">
+                  {course.topics.map((topic, index) => {
+                    const number = index + 1;
+                    const completed = course.completedTopics.has(number);
+                    return (
+                      <TopicRow key={topic.firstPage} title={topic.title}
+                        meta={`Страницы ${topic.firstPage}${topic.firstPage === topic.lastPage ? "" : `–${topic.lastPage}`}`}
+                        number={number} completed={completed} current={index === course.nextTopic} lazy>
+                        {generationEnabled
+                          ? <TopicGeneration courseId={course.id} topic={number} completed={completed} />
+                          : <p className="topic-preview-note">Генерация заданий доступна на локальном стенде.</p>}
+                      </TopicRow>
+                    );
+                  })}
+                </ol>
+              )}
+              {!generationEnabled && course.review?.status === "confirmed" && course.review.flagged_pages.length > 0 && (
+                <p>Перед генерацией нужна проверенная расшифровка для страниц {course.review.flagged_pages.join(", ")}.</p>
+              )}
+            </section>
+            <aside className="course-aside">
+              <section className="panel">
+                <h3>Прогресс подготовки</h3>
+                <div className="large-progress">{course.percent}<span>%</span></div>
+                <span className="demo-label">{course.status}</span>
+                <p className="muted">Завершено тем — {course.completed.length} из {course.topics.length}</p>
+              </section>
+              <section className="panel source-panel">
+                <span className="file-label">Конспект</span>
+                <h3>Материалы предмета</h3>
+                {course.pdfStatusUnavailable ? <p>Статус конспекта временно недоступен.</p> : course.hasPdf ? (
+                  <>
+                    <a className="button button-lime" href={`/personal-courses/${course.id}/pdf?page=1`} target="_blank" rel="noopener noreferrer">Открыть конспект ↗</a>
+                    <p><a href={`/personal-courses/${course.id}/pdf`}>Скачать PDF</a></p>
+                  </>
+                ) : (
+                  <PersonalPdfUpload path={course.path} url={url} publicKey={key} />
                 )}
-              </>
-            )}
+              </section>
+            </aside>
           </div>
         </details>
       ))}

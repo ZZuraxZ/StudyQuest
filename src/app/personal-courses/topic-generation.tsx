@@ -3,7 +3,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { parseQuestion, type Question } from "@/lib/learning/questions";
-import type { Topic } from "@/lib/learning/topic-structure";
 
 const errors = new Map([
   ["generation_unavailable", "Генерация для этого курса недоступна."],
@@ -26,9 +25,8 @@ function readQuestions(value: unknown) {
   return value.map(parseQuestion);
 }
 
-export function TopicGeneration({ courseId, topics, completed }: { courseId: string; topics: Topic[]; completed: number[] }) {
+export function TopicGeneration({ courseId, topic, completed }: { courseId: string; topic: number; completed: boolean }) {
   const endpoint = `/api/personal-courses/${courseId}/generate`;
-  const [topic, setTopic] = useState(1);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [consent, setConsent] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -80,23 +78,6 @@ export function TopicGeneration({ courseId, topics, completed }: { courseId: str
   return (
     <div className="personal-generation">
       <form className="auth-form" onSubmit={generate}>
-        {topics.length === 1 ? (
-          <p className="generation-topic-title">{topics[0].title} <span>· PDF {topics[0].firstPage}{topics[0].lastPage !== topics[0].firstPage && `–${topics[0].lastPage}`}</span></p>
-        ) : <label>Тема для заданий
-          <select value={topic} disabled={busy || loading} onChange={event => {
-            setLoading(true);
-            setQuestions([]);
-            setError("");
-            setConsent(false);
-            setTopic(Number(event.target.value));
-          }}>
-            {topics.map((item, index) => (
-              <option key={item.firstPage} value={index + 1}>
-                {item.title} · PDF {item.firstPage}{item.lastPage !== item.firstPage && `–${item.lastPage}`}{completed.includes(index + 1) ? " · Пройдена" : ""}
-              </option>
-            ))}
-          </select>
-        </label>}
         <label className="topic-acknowledgement">
           <input type="checkbox" checked={consent} disabled={busy || loading}
             onChange={event => setConsent(event.target.checked)} />
@@ -114,7 +95,7 @@ export function TopicGeneration({ courseId, topics, completed }: { courseId: str
           <header className="generation-preview-heading">
             <div>
               <h4>Практика по теме</h4>
-              <span>{questions.length} заданий по конспекту{completed.includes(topic) ? " · Тема пройдена" : ""}</span>
+              <span>{questions.length} заданий по конспекту{completed ? " · Тема пройдена" : ""}</span>
             </div>
             <Link className="button button-lime" href={`/personal-courses/${courseId}/practice/${topic}`} prefetch={false}>
               Начать практику

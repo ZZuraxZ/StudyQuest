@@ -69,16 +69,12 @@ export async function AppShell({
             {tags.length ? "Все конспекты" : "Добавить конспект"}
           </Link>}
         </nav>
-        <div className="sidebar-note">
-          <span className="demo-label">
-            {demo ? "Демоверсия" : "Общий каталог"}
-          </span>
-          <p>
-            {demo
-              ? "Знакомимся с будущим приложением. Предметы и прогресс — примеры."
-              : "Предметы и конспекты подготовлены владельцем StudyQuest."}
-          </p>
-        </div>
+        {demo && (
+          <div className="sidebar-note">
+            <span className="demo-label">Демоверсия</span>
+            <p>Знакомимся с будущим приложением. Предметы и прогресс — примеры.</p>
+          </div>
+        )}
       </aside>
       <div className="workspace">
         <header className="topbar">
