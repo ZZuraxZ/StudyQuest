@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
-import { COURSE_LIMIT, getPersonalNotes, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
+import { getPersonalNotes, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
 import { canProcessPersonalPdf } from "@/lib/personal-courses/processing";
 import { isAnswer, isUuid } from "@/lib/learning/lesson-state";
 import { checkLessonAnswer } from "@/lib/learning/lesson";
@@ -138,14 +138,31 @@ export async function createPersonalCourse(form: FormData) {
   if (tag.length > 48 || /\p{Cc}/u.test(tag)) redirect("/library?status=invalid-tag");
 
   const existing = await getPersonalNotes();
-  const used = new Set(existing.map(course => course.slot));
-  const slot = Array.from({ length: COURSE_LIMIT }, (_, index) => index + 1).find(index => !used.has(index));
-  if (!slot) redirect("/library?status=limit");
   const chosenTag = existing.find(note => note.tag.toLocaleLowerCase("ru") === tag.toLocaleLowerCase("ru"))?.tag ?? tag;
-  const created = await pilot.client.from("personal_courses").insert({ title, slot, tag: chosenTag });
+  const created = await pilot.client.from("personal_courses").insert({ title, tag: chosenTag });
   if (created.error) redirect("/library?status=create-failed");
   revalidatePath("/", "layout");
   redirect(`/library?status=created&tag=${encodeURIComponent(chosenTag)}`);
+}
+
+export async function deletePersonalCourse(courseId: string) {
+  const pilot = await getPersonalPilot();
+  if (!pilot || !isUuid(courseId)) return false;
+  const course = await pilot.client.from("personal_courses").select("id")
+    .eq("id", courseId).eq("owner_id", pilot.user.id).maybeSingle();
+  if (course.error) return false;
+  if (!course.data) return true;
+  const key = process.env.SUPABASE_SECRET_KEY;
+  if (!key) return false;
+  const service = createClient<Database>(getSupabaseConfig().url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const file = await service.storage.from(PERSONAL_NOTES_BUCKET).remove([personalPdfPath(pilot.user.id, courseId)]);
+  if (file.error) return false;
+  const removed = await service.from("personal_courses").delete().eq("id", courseId).eq("owner_id", pilot.user.id);
+  if (removed.error) return false;
+  revalidatePath("/", "layout");
+  return true;
 }
 
 export async function confirmPersonalTopics(_state: { error: string }, form: FormData) {

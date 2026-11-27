@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { type Course, getCourseProgress } from "@/lib/demo-courses";
 import { Progress } from "@/components/progress";
+import type { getPersonalTagProgress } from "@/lib/personal-courses/pilot";
 
 const filters = [
   { id: "all", label: "Все предметы" },
@@ -11,7 +12,10 @@ const filters = [
   { id: "completed", label: "Завершённые" },
 ] as const;
 
-export function CourseLibrary({ courses: catalog }: { courses: Course[] }) {
+export function CourseLibrary({ courses: catalog, tags }: {
+  courses: Course[];
+  tags?: Awaited<ReturnType<typeof getPersonalTagProgress>>;
+}) {
   const [filter, setFilter] = useState<(typeof filters)[number]["id"]>("all");
   const courses = catalog.filter((course) => {
     if (filter === "active")
@@ -24,11 +28,17 @@ export function CourseLibrary({ courses: catalog }: { courses: Course[] }) {
     return true;
   });
 
+  const visibleTags = (tags ?? []).filter(tag => {
+    if (filter === "active") return tag.completed > 0 && tag.completed < tag.total;
+    if (filter === "completed") return tag.total > 0 && tag.completed === tag.total;
+    return true;
+  });
+
   return (
     <section className="library" aria-labelledby="library-heading">
       <div className="section-heading">
         <h2 id="library-heading">Мои предметы</h2>
-        <span className="muted">Всего — {catalog.length}</span>
+        <span className="muted">Всего — {catalog.length + (tags?.length ?? 0)}</span>
       </div>
       <div className="filters" role="group" aria-label="Фильтр предметов">
         {filters.map((item) => (
@@ -42,13 +52,14 @@ export function CourseLibrary({ courses: catalog }: { courses: Course[] }) {
           </button>
         ))}
       </div>
+      {tags?.length === 0 && <Link className="button button-outline" href="/library">Добавить конспект с тегом</Link>}
       <p className="sr-only" role="status">
-        Показано предметов — {courses.length}
+        Показано предметов — {courses.length + visibleTags.length}
       </p>
       <div className="course-grid">
-        {courses.length === 0 && (
+        {courses.length + visibleTags.length === 0 && (
           <p className="catalog-empty">
-            {catalog.length === 0
+            {catalog.length + (tags?.length ?? 0) === 0
               ? "Каталог готовится. Здесь появятся предметы и конспекты владельца проекта."
               : "Предметов с таким прогрессом пока нет."}
           </p>
@@ -91,6 +102,27 @@ export function CourseLibrary({ courses: catalog }: { courses: Course[] }) {
                 label={`Прогресс по предмету «${course.title}»`}
               />
               <span className="card-link">Открыть предмет</span>
+            </Link>
+          );
+        })}
+        {visibleTags.map(tag => {
+          const percent = tag.total ? Math.floor(100 * tag.completed / tag.total) : 0;
+          return (
+            <Link className="course-card tag-progress-card" key={tag.title} href={`/library?tag=${encodeURIComponent(tag.title)}`}>
+              <div className="card-top">
+                <span className="subject-symbol" aria-hidden="true">§</span>
+                <span className={`status-pill ${percent === 100 ? "complete" : ""}`}>
+                  {percent === 100 ? "Завершён" : tag.completed ? "В процессе" : "Новый"}
+                </span>
+              </div>
+              <h3>{tag.title}</h3>
+              <p>Конспектов: {tag.notes} · {tag.xp} XP</p>
+              <div className="card-progress">
+                <span>{tag.completed} из {tag.total} тем</span>
+                <strong>{percent}%</strong>
+              </div>
+              <Progress value={percent} label={`Прогресс по тегу «${tag.title}»`} />
+              <span className="card-link">Открыть конспекты</span>
             </Link>
           );
         })}

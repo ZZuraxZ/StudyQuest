@@ -5,7 +5,6 @@ import { createSupabaseClient } from "@/lib/supabase/server";
 import { validateTopics } from "@/lib/learning/topic-structure";
 
 export { PERSONAL_NOTES_BUCKET, personalPdfPath } from "./pdf";
-export const COURSE_LIMIT = 5;
 
 export const getPersonalPilot = cache(async () => {
   const enabled = process.env.STUDYQUEST_PERSONAL_PILOT ?? (process.env.VERCEL_ENV === "production" ? "true" : "false");
@@ -48,8 +47,8 @@ export async function getPersonalTagProgress() {
 export const getPersonalNotes = cache(async () => {
   const pilot = await getPersonalPilot();
   if (!pilot) return [];
-  const result = await pilot.client.from("personal_courses").select("id, title, tag, slot")
-    .eq("owner_id", pilot.user.id).order("slot");
+  const result = await pilot.client.from("personal_courses").select("id, title, tag")
+    .eq("owner_id", pilot.user.id).order("created_at").order("id");
   if (result.error) throw new Error("Не удалось загрузить библиотеку конспектов");
   return result.data;
 });

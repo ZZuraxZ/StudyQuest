@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { Progress } from "@/components/progress";
 import { TopicRow } from "@/components/topic-row";
-import { COURSE_LIMIT, getPersonalNotes, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
+import { getPersonalNotes, getPersonalPilot, PERSONAL_NOTES_BUCKET, personalPdfPath } from "@/lib/personal-courses/pilot";
 import { validateTopics } from "@/lib/learning/topic-structure";
 import { formatPersonalTopics } from "@/lib/personal-courses/topic-editor";
 import { MAX_PERSONAL_PDF_MIB } from "@/lib/personal-courses/pdf";
@@ -15,6 +15,7 @@ import { TopicGeneration } from "../personal-courses/topic-generation";
 import { PersonalPdfUpload } from "../personal-courses/pdf-upload";
 import { PdfProcessForm } from "../personal-courses/pdf-process-form";
 import { BrowserPdfProcessForm } from "../personal-courses/browser-pdf-process-form";
+import { DeleteNoteButton } from "../personal-courses/delete-note-button";
 
 const statusMessages: ReadonlyMap<string, string> = new Map([
   ["created", "Конспект добавлен. Теперь можно загрузить PDF."],
@@ -22,7 +23,6 @@ const statusMessages: ReadonlyMap<string, string> = new Map([
   ["topics-confirmed", "Темы сохранены."],
   ["invalid-title", "Введите название длиной до 120 символов."],
   ["invalid-tag", "Введите тег длиной до 48 символов."],
-  ["limit", "В пилоте можно создать до пяти курсов."],
   ["create-failed", "Курс не удалось создать. Обновите страницу и попробуйте ещё раз."],
 ]);
 
@@ -72,17 +72,18 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
       <div className="page-heading personal-course-heading">
         {selectedTag && <p className="eyebrow">Библиотека</p>}
         <h1>{selectedTag ?? "Библиотека"}</h1>
-        <p className="lead">До пяти личных конспектов. Один PDF до {MAX_PERSONAL_PDF_MIB} МиБ на конспект.</p>
       </div>
       {message && <p role="status">{message}</p>}
-      {notes.length < COURSE_LIMIT && (
+      <details className="library-add-note" open={status === "invalid-title" || status === "invalid-tag" || status === "create-failed"}>
+        <summary>Добавить конспект</summary>
         <form className="auth-form personal-course-create" action={createPersonalCourse}>
           <label>Название конспекта <input name="title" required maxLength={120} /></label>
           <label>Тег <input key={selectedTag} name="tag" list="personal-library-tags" defaultValue={selectedTag ?? ""} maxLength={48} placeholder="Выбрать или ввести новый" /></label>
           <datalist id="personal-library-tags">{tags.map(tag => <option key={tag} value={tag} />)}</datalist>
-          <button className="button button-lime" type="submit">Добавить конспект</button>
+          <button className="button button-lime" type="submit">Создать конспект</button>
         </form>
-      )}
+        <p className="muted">Один PDF до {MAX_PERSONAL_PDF_MIB} МиБ на конспект</p>
+      </details>
       {courses.length === 0 && <p>Здесь пока нет конспектов.</p>}
       {courses.map(course => (
         <details open className="personal-course" id={`course-${course.id}`} key={course.id}>
@@ -152,6 +153,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
                   <PersonalPdfUpload courseId={course.id} path={course.path} url={url} publicKey={key} />
                 )}
               </section>
+              <DeleteNoteButton courseId={course.id} />
             </aside>
           </div>
         </details>

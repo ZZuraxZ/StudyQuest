@@ -1,4 +1,4 @@
--- Run after the personal-course pilot, upload-limit and tag migrations. All fixtures are rolled back.
+-- Run after the personal-course, upload-limit, tag and quota removal migrations.
 begin;
 do $$ begin
   if (select file_size_limit from storage.buckets where id='studyquest-personal-notes') is distinct from 52428800 then
@@ -40,11 +40,11 @@ begin
     raise exception 'Duplicate slot was accepted';
   exception when unique_violation then null;
   end;
-  begin
-    insert into public.personal_courses(title,slot) values ('Excess slot',6);
-    raise exception 'Quota was bypassed';
-  exception when check_violation then null;
-  end;
+  insert into public.personal_courses(title,tag)
+  select 'Additional ' || n, 'Алгебра' from generate_series(1, 6) n;
+  if (select count(*) from public.personal_courses where tag='Алгебра') <> 7 then
+    raise exception 'Tag still has a five-note limit';
+  end if;
   begin
     insert into public.personal_courses(owner_id,title,slot)
     values ('fad06860-ac4a-4701-9423-55c7748e50c2','Forged',3);

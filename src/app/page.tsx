@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { CourseLibrary } from "@/components/course-library";
-import { Progress } from "@/components/progress";
 import { getPersonalTagProgress } from "@/lib/personal-courses/pilot";
 import { getCourses, getMyProgress } from "@/lib/catalog";
 import { getAppMode } from "@/lib/supabase/config";
@@ -115,41 +114,7 @@ export default async function HomePage() {
           </section>
         </div>
       )}
-      <CourseLibrary courses={courses} />
-      {tags && (
-        <section className="library" aria-labelledby="tag-progress-heading">
-          <div className="section-heading">
-            <h2 id="tag-progress-heading">Прогресс по тегам</h2>
-          </div>
-          {tags.length === 0 ? (
-            <Link className="button button-outline" href="/library">Добавить конспект с тегом</Link>
-          ) : (
-            <div className="course-grid">
-              {tags.map(tag => {
-                const percent = tag.total ? Math.floor(100 * tag.completed / tag.total) : 0;
-                return (
-                  <Link className="course-card tag-progress-card" key={tag.title} href={`/library?tag=${encodeURIComponent(tag.title)}`}>
-                    <div className="card-top">
-                      <span className="subject-symbol" aria-hidden="true">§</span>
-                      <span className={`status-pill ${percent === 100 ? "complete" : ""}`}>
-                        {percent === 100 ? "Завершён" : tag.completed ? "В процессе" : "Новый"}
-                      </span>
-                    </div>
-                    <h3>{tag.title}</h3>
-                    <p>Конспектов: {tag.notes} · {tag.xp} XP</p>
-                    <div className="card-progress">
-                      <span>{tag.completed} из {tag.total} тем</span>
-                      <strong>{percent}%</strong>
-                    </div>
-                    <Progress value={percent} label={`Прогресс по тегу «${tag.title}»`} />
-                    <span className="card-link">Открыть конспекты</span>
-                  </Link>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      )}
+      <CourseLibrary courses={courses} tags={tags} />
     </AppShell>
   );
 }
