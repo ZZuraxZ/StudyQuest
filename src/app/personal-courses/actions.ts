@@ -19,6 +19,17 @@ import { parsePersonalTopics } from "@/lib/personal-courses/topic-editor";
 
 const run = promisify(execFile);
 
+export async function signPersonalPdfUpload(courseId: string) {
+  const pilot = await getPersonalPilot();
+  if (!pilot || !isUuid(courseId)) return null;
+  const course = await pilot.client.from("personal_courses").select("id")
+    .eq("id", courseId).eq("owner_id", pilot.user.id).maybeSingle();
+  if (course.error || !course.data) return null;
+  const path = personalPdfPath(pilot.user.id, courseId);
+  const { data, error } = await pilot.client.storage.from(PERSONAL_NOTES_BUCKET).createSignedUploadUrl(path);
+  return error ? null : { path, token: data.token };
+}
+
 export async function completePersonalTopic(courseId: string, topic: number, generation: number, answers: unknown) {
   const pilot = await getPersonalPilot();
   if (!pilot || !isUuid(courseId) || !Number.isSafeInteger(topic) || topic < 1 || topic > 300) notFound();

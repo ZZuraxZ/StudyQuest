@@ -147,7 +147,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
                     <p><a href={`/personal-courses/${course.id}/pdf`}>Скачать PDF</a></p>
                   </>
                 ) : (
-                  <PersonalPdfUpload path={course.path} url={url} publicKey={key} />
+                  <PersonalPdfUpload courseId={course.id} path={course.path} url={url} publicKey={key} />
                 )}
               </section>
             </aside>
