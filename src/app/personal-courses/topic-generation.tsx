@@ -11,6 +11,15 @@ const errors = new Map([
   ["pilot_quota_exhausted", "Лимит вызовов BasisWeb исчерпан."],
   ["topic_too_large", "Для одного набора тема может занимать до 20 страниц."],
   ["source_too_large", "Текст темы превышает лимит генерации."],
+  ["original_unavailable", "Не удалось скачать оригинал PDF из хранилища."],
+  ["original_hash_mismatch", "PDF изменился после подтверждения тем."],
+  ["pdf_read_failed", "Сервер не смог прочитать PDF."],
+  ["pdf_render_failed", "Сервер не смог подготовить страницу для распознавания."],
+  ["budget_unavailable", "Сервер не смог проверить лимит генерации."],
+  ["invalid_ocr_text", "BasisWeb не удалось распознать текст страницы."],
+  ["provider_http_401", "BasisWeb не принял серверный ключ."],
+  ["provider_http_403", "BasisWeb отклонил доступ по серверному ключу."],
+  ["provider_http_429", "BasisWeb временно ограничил число запросов."],
 ]);
 
 function answer(question: Question) {

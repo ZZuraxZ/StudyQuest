@@ -62,17 +62,23 @@ export async function generateCloudDraft(
     if (!isPersonalPdf(bytes) || createHash("sha256").update(bytes).digest("hex") !== review.source_sha256) {
       throw new Error("original_hash_mismatch");
     }
-    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const { createCanvas, DOMMatrix, ImageData, Path2D } = await import("@napi-rs/canvas")
+      .catch(() => { throw new Error("pdf_render_failed"); });
+    Object.assign(globalThis, {
+      DOMMatrix: globalThis.DOMMatrix ?? DOMMatrix,
+      ImageData: globalThis.ImageData ?? ImageData,
+      Path2D: globalThis.Path2D ?? Path2D,
+    });
+    const [{ getDocument }, worker] = await Promise.all([
+      import("pdfjs-dist/legacy/build/pdf.mjs"),
+      import("pdfjs-dist/legacy/build/pdf.worker.mjs"),
+    ]).catch(() => { throw new Error("pdf_read_failed"); });
+    Object.assign(globalThis, { pdfjsWorker: worker });
     const loading = getDocument({ data: bytes, verbosity: 0, stopAtErrors: true, useSystemFonts: false });
     const pages: { page: number; text: string }[] = [];
     try {
-      const pdf = await loading.promise;
+      const pdf = await loading.promise.catch(() => { throw new Error("pdf_read_failed"); });
       if (pdf.numPages !== pageCount) throw new Error("original_hash_mismatch");
-      type Target = { canvas: HTMLCanvasElement & { toBuffer(mime: string): Buffer }; context: CanvasRenderingContext2D };
-      const canvasFactory = pdf.canvasFactory as {
-        create(width: number, height: number): Target;
-        destroy(target: Target): void;
-      };
       let characters = 0;
       for (let number = selected.firstPage; number <= selected.lastPage; number++) {
         const page = await pdf.getPage(number);
@@ -81,16 +87,13 @@ export async function generateCloudDraft(
         if (review.flagged_pages.includes(number) || text.trim().length < 40 || text.includes("\ufffd")) {
           const full = page.getViewport({ scale: 1 });
           const viewport = page.getViewport({ scale: 1700 / Math.max(full.width, full.height) });
-          const target = canvasFactory.create(Math.ceil(viewport.width), Math.ceil(viewport.height));
-          try {
-            await page.render({ viewport, canvasContext: target.context, canvas: target.canvas }).promise;
-            const image = target.canvas.toBuffer("image/jpeg");
-            await reserve();
-            text = (await transcribe(image)).split(/\r?\n/u)
-              .filter(line => !line.toLowerCase().includes("[неразборчиво]")).join("\n").trim();
-          } finally {
-            canvasFactory.destroy(target);
-          }
+          const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+          const image = await page.render({ viewport, canvas: canvas as unknown as HTMLCanvasElement }).promise
+            .then(() => canvas.toBuffer("image/jpeg"))
+            .catch(() => { throw new Error("pdf_render_failed"); });
+          await reserve();
+          text = (await transcribe(image)).split(/\r?\n/u)
+            .filter(line => !line.toLowerCase().includes("[неразборчиво]")).join("\n").trim();
         }
         characters += text.length;
         if (characters > 16_000) throw new Error("source_too_large");

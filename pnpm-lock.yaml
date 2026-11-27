@@ -8,6 +8,9 @@ importers:
 
   .:
     dependencies:
+      '@napi-rs/canvas':
+        specifier: 1.2.0
+        version: 1.2.0
       '@supabase/ssr':
         specifier: 0.12.7
         version: 0.12.7(@supabase/supabase-js@2.119.2)
@@ -2548,7 +2551,6 @@ snapshots:
       '@napi-rs/canvas-linux-x64-musl': 1.2.0
       '@napi-rs/canvas-win32-arm64-msvc': 1.2.0
       '@napi-rs/canvas-win32-x64-msvc': 1.2.0
-    optional: true
 
   '@next/env@16.4.6': {}
 

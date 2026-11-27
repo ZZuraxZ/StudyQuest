@@ -111,7 +111,7 @@ export async function POST(request: Request, context: Context) {
     if (code === "ENOENT") return error("local_pdf_not_processed", 409);
     if (message === "pilot_quota_exhausted") return error(message, 429);
     if (["unknown_topic", "topic_too_large", "source_too_large", "invalid_generation_request", "original_hash_mismatch"].includes(message)) return error(message, 422);
-    if (["invalid_ocr_text", "pdf_render_failed", "invalid_model_json", "invalid_source_fragments", "invalid_answer_index",
+    if (["invalid_ocr_text", "pdf_render_failed", "pdf_read_failed", "budget_unavailable", "original_unavailable", "invalid_model_json", "invalid_source_fragments", "invalid_answer_index",
       "invalid_blank_count", "invalid_question_count", "invalid_question_mix", "invalid_model_options", "output_token_limit"].includes(message)) {
       return error(message, 502);
     }
